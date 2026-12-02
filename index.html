@@ -47,7 +47,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v33 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v34 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -70,6 +70,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
     <div class="grp"><h3>LEDs and the real blanket</h3><div class="row">
       <button id="spacing" class="ghost chip">LED spacing: smooth</button>
       <button id="leds" class="ghost chip">Show LEDs</button>
+      <button id="mbright" class="ghost chip">Brightness: 100%</button>
       <button id="blanket" class="ghost chip">Blanket: not connected</button>
       <button id="calbtn" class="ghost chip">Calibrate LEDs</button>
       <button id="ledn" class="ghost chip">LEDs: 200</button>
@@ -194,7 +195,7 @@ cv.addEventListener('contextlost',()=>setTimeout(freshCanvas,50));
 const A=document.createElement('canvas');A.width=COLS;A.height=ROWS;const actx=A.getContext('2d');const aImg=actx.createImageData(COLS,ROWS);
 const S=4,Bc=document.createElement('canvas');Bc.width=COLS*S;Bc.height=ROWS*S;const bctx=Bc.getContext('2d');const bImg=bctx.createImageData(COLS*S,ROWS*S);
 const Mc=document.createElement('canvas');Mc.width=COLS*8;Mc.height=ROWS*8;const mctx=Mc.getContext('2d');
-let W=0,H=0,dpr=1,bx=0,by=0,bw=0,bh=0,fabric=null;
+let masterB=1,W=0,H=0,dpr=1,bx=0,by=0,bw=0,bh=0,fabric=null;
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 const FAB_CV=document.createElement('canvas'),NZ_CV=document.createElement('canvas');
 function makeFabric(w,h){
@@ -346,6 +347,7 @@ function frameBody(now){
   flashA*=Math.exp(-dt/0.18);
   if(typeof Mood!=='undefined')Mood.blend(buf,now);
   if(typeof Painter!=='undefined')Painter.blend(buf,now);
+  if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
   if(typeof Blanket!=='undefined')Blanket.send(buf,now);
   // draw
@@ -685,12 +687,12 @@ const Mood=(function(){
     petal:{cols:[[250,150,180],[240,110,160],[255,200,215],[230,140,200]],size:2.2,n:6,life:10,v:[.18,.1],sway:.6,stretch:1.4,spin:.3},
     flake:{cols:[[225,235,255],[190,215,255],[245,245,255]],size:1.9,n:7,life:12,v:[.14,.05],sway:.35,stretch:1,spin:0},
     ember:{cols:[[255,140,30],[255,90,20],[255,190,70]],size:1.7,n:7,life:6,v:[-.35,.08],sway:.25,stretch:1.2,spin:0,flicker:1},
-    star:{cols:[[255,240,200],[220,230,255],[255,220,150]],size:1.5,n:7,life:14,v:[0,0],sway:0,stretch:1,spin:0,twinkle:1},
+    star:{cols:[[255,240,200],[220,230,255],[255,220,150],[255,255,255]],size:1.2,n:12,life:14,v:[0,0],sway:0,stretch:1,spin:0,twinkle:1},
     firefly:{cols:[[200,255,90],[240,240,110]],size:1.5,n:6,life:9,v:[.05,.05],sway:.8,stretch:1,spin:0,blink:1},
     bubble:{cols:[[120,230,255],[170,200,255],[140,255,230]],size:2,n:6,life:9,v:[-.25,.05],sway:.4,stretch:1,spin:0},
     cloud:{cols:[[235,235,245],[210,220,240]],size:3.6,n:3,life:18,v:[.12,.12],sway:0,stretch:1.7,spin:0}};
   const FX2MOTIF={leaf:'leaf',petal:'petal',snowflake:'flake',ember:'ember',hearth:'ember',star:'star',firefly:'firefly',bubble:'bubble',cloud:'cloud'};
-  let sleepUntil=0,on=true,cur=null,tgt=null,motif=null,motifHold=0,last=0,T=0,dir=Math.random()*6.28;const items=[];
+  let sleepUntil=0,nightUntil=0,on=true,cur=null,tgt=null,motif=null,motifHold=0,last=0,T=0,dir=Math.random()*6.28;const items=[];
   const blobs=Array.from({length:6},(_,i)=>({x:Math.random()*COLS,y:Math.random()*ROWS,vx:(Math.random()-.5)*.3,vy:(Math.random()-.5)*.3,r:4+Math.random()*2.5,ci:i%4,ph:Math.random()*6.28}));
   const lerp=(a,b,k)=>a+(b-a)*k,lc=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k)];
   function rich(c,amt){const l=(c[0]+c[1]+c[2])/3;let o=c.map(x=>Math.max(0,l+(x-l)*amt));const mx=Math.max(1,...o),k=225/mx;return o.map(x=>Math.min(255,x*k))}
@@ -700,9 +702,15 @@ const Mood=(function(){
     let txt='',cs='';try{txt=recent.slice(-14).join(' ').toLowerCase();cs=current}catch(e){}const nw=performance.now();
     if(/good ?night|sleep tight|sweet dreams|fell asleep|fast asleep|close your eyes|drifted off to sleep|time for bed|the end/.test(txt))sleepUntil=nw+60000;
     const sleepy=nw<sleepUntil||cs==='sleep';
-    tgt={pal:[a,rich(m,1.1),b,rich(w,1.1)],bright:sleepy?.28:Math.max(.3,Math.min(.95,.3+br*.7)),speed:sleepy?.3:.45+drift*1.1};
+    // night scenes: genuinely dark, so stars and moonlight can shine against them
+    if(/\b(night|midnight|nighttime|dark|darkness|starry|stars?|starlight|moon|moonlight|moonlit|shadows?|cave)\b/.test(txt))nightUntil=nw+45000;
+    if(/\b(sunrise|morning|noon|sunny|sunshine|daylight|daytime|dawn)\b/.test(txt))nightUntil=0;
+    const night=nw<nightUntil;
+    tgt={pal:[a,rich(m,1.1),b,rich(w,1.1)],bright:night?.18:sleepy?.28:Math.max(.25,Math.min(.95,.25+br*.7)),speed:sleepy?.3:.45+drift*1.1};
+    if(/\b(stars?|starry|starlight|twinkl\w*)\b/.test(txt)){motif='star';motifHold=nw+20000}
     if(!cur)cur=JSON.parse(JSON.stringify(tgt));
     let best=null,bp=.62;for(const k in FX2MOTIF){const p=fx&&fx[k];if(p>bp){bp=p;best=FX2MOTIF[k]}}
+    if(motif==='star'&&nw<motifHold&&best!=='star')best=null;
     const now=performance.now();if(best){motif=best;motifHold=now+14000}else if(now>motifHold)motif=null;
   }
   function spawn(){const M=MOTIF[motif];if(!M)return;let bx=0,by=0,bd=-1;
@@ -725,13 +733,13 @@ const Mood=(function(){
       let r=c[0]*v*.78,g=c[1]*v*.78,b=c[2]*v*.78;
       for(const bl of blobs){const dx=Math.min(Math.abs(bl.x-x),COLS-Math.abs(bl.x-x)),dy=Math.min(Math.abs(bl.y-y),ROWS-Math.abs(bl.y-y)),d2=dx*dx+dy*dy;
         if(d2>bl.r*bl.r*4)continue;const w=Math.exp(-d2/(bl.r*bl.r))*(.3+.3*Math.sin(T*.11*sp+bl.ph)),pc=P[bl.ci];r+=pc[0]*w;g+=pc[1]*w;b+=pc[2]*w}
-      r*=motifDim;g*=motifDim;b*=motifDim;
+      const B=cur.bright,mb=Math.max(.8,B);r*=motifDim*B;g*=motifDim*B;b*=motifDim*B;
       for(const o of items){const m=MOTIF[o.kind];let dx=x-o.x,dy=y-o.y;dx-=COLS*Math.round(dx/COLS);dy-=ROWS*Math.round(dy/ROWS);
         if(dx*dx+dy*dy>o.s*o.s*6)continue;const cr=Math.cos(o.rot),sr=Math.sin(o.rot),ax=(dx*cr+dy*sr)/(o.s*m.stretch*.75),ay=(-dx*sr+dy*cr)/(o.s*.75);
         const age=T-o.born;let a=Math.min(1,age/2.5,(o.life-age)/2.5);a=a<0?0:sm(a);
-        if(m.flicker)a*=.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle)a*=.6+.4*Math.sin(T*1.3+o.ph*3);if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
-        const w=Math.exp(-(ax*ax+ay*ay))*a*.9;r+=(o.c[0]-r)*w;g+=(o.c[1]-g)*w;b+=(o.c[2]-b)*w}
-      const B=cur.bright;buf[k3]=r*B;buf[k3+1]=g*B;buf[k3+2]=b*B}
+        if(m.flicker)a*=.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle){const tw=.5+.5*Math.sin(T*(1.2+o.ph%1.5)+o.ph*3);a*=.12+.88*tw*tw}if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
+        const w=Math.exp(-(ax*ax+ay*ay))*a*.95;r+=(o.c[0]*mb-r)*w;g+=(o.c[1]*mb-g)*w;b+=(o.c[2]*mb-b)*w}
+      buf[k3]=r;buf[k3+1]=g;buf[k3+2]=b}
   }
   setFromStory([245,150,85],[225,105,115],.55,.2,{});
   return{blend,setFromStory,on:()=>on,toggle(){on=!on;return on},demo(A,B,br,dr,fx){setFromStory(A,B,br,dr,fx)},state:()=>({cur,motif,items:items.length})};
@@ -884,6 +892,9 @@ setInterval(()=>{const t=(performance.now()-t0)/1000;let k=0;
 })();
 window.LullyMood=Mood;
 document.getElementById('calbtn').addEventListener('click',()=>Calib.start());
+const MB=[1,.75,.5,.3,.15];let mbI=0;try{mbI=Math.min(MB.length-1,+localStorage.getItem('lullyMB')||0)}catch(e){}masterB=MB[mbI];
+const mbBtn=document.getElementById('mbright'),mbLab=()=>mbBtn.textContent='Brightness: '+Math.round(MB[mbI]*100)+'%';mbLab();
+mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{localStorage.setItem('lullyMB',mbI)}catch(e){}mbLab()});
 const ledN=document.getElementById('ledn');ledN.textContent='LEDs: '+LedMap.n();
 ledN.addEventListener('click',()=>{const v=prompt('How many LEDs are on the blanket?',LedMap.n());if(v&&+v>0){LedMap.setN(+v);ledN.textContent='LEDs: '+LedMap.n()}});
 document.getElementById('setbtn').addEventListener('click',e=>{const p=document.getElementById('settings'),o=p.classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o);e.currentTarget.textContent=o?'Close settings':'Settings'});
