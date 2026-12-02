@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v47 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v48 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -68,6 +68,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="style" class="ghost chip">Style: soft glow</button>
       <button id="room" class="ghost chip">Room: bedtime lamp</button>
       <button id="diff" class="ghost chip">Diffusion: plush</button>
+      <button id="drama" class="ghost chip">Contrast: bold</button>
     </div></div>
     <div class="grp"><h3>LEDs and the real blanket</h3><div class="row">
       <button id="spacing" class="ghost chip">LED spacing: smooth</button>
@@ -197,6 +198,7 @@ cv.addEventListener('contextlost',()=>setTimeout(freshCanvas,50));
 const A=document.createElement('canvas');A.width=COLS;A.height=ROWS;const actx=A.getContext('2d');const aImg=actx.createImageData(COLS,ROWS);
 const S=4,Bc=document.createElement('canvas');Bc.width=COLS*S;Bc.height=ROWS*S;const bctx=Bc.getContext('2d');const bImg=bctx.createImageData(COLS*S,ROWS*S);
 const Mc=document.createElement('canvas');Mc.width=COLS*8;Mc.height=ROWS*8;const mctx=Mc.getContext('2d');
+let drama=1;const dEma=new Float32Array(400*3);try{const d=localStorage.getItem('lullyDrama');if(d!==null)drama=+d}catch(e){}
 let masterB=1,W=0,H=0,dpr=1,bx=0,by=0,bw=0,bh=0,fabric=null;
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 const FAB_CV=document.createElement('canvas'),NZ_CV=document.createElement('canvas');
@@ -220,7 +222,7 @@ function layout(){
   const r=cv.parentElement.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);
   const key=Math.round(r.width)+'x'+Math.round(r.height)+'@'+dpr+document.body.classList.contains('full');if(key===lastLayout)return;lastLayout=key;W=r.width;H=r.height;
   cv.width=Math.max(1,W*dpr);cv.height=Math.max(1,H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
-  const pad=document.body.classList.contains('full')?6:16,ar=1;let h=H-pad*2,w=h*ar;if(w>W-pad*2){w=W-pad*2;h=w/ar}
+  const pad=document.body.classList.contains('full')?6:16,ar=50/60;   // the blanket is 50 in wide by 60 in longlet h=H-pad*2,w=h*ar;if(w>W-pad*2){w=W-pad*2;h=w/ar}
   bw=Math.max(10,w);bh=Math.max(10,h);bx=(W-bw)/2;by=(H-bh)/2;fabric=makeFabric(Math.round(bw*dpr),Math.round(bh*dpr));
 }
 let layoutT=0;const layoutSoon=()=>{clearTimeout(layoutT);layoutT=setTimeout(layout,150)};
@@ -301,7 +303,7 @@ function frameBody(now){
   let M=cur.m*(mood<0?1-.18*ma*(1-.3*Math.sin(t*.7)):1+.1*ma*Math.abs(Math.sin(t*2.2)));
   const indoor=current==='cozy'||current==='dark'||current==='cave';
   M*=1-.12*idle;
-  M*=1-(indoor?.12:.35)*L.storm-(indoor?0:.15)*L.rain-.06*L.fog;
+  M*=1-(indoor?.12:.35)*L.storm-(indoor?0:drama?.4:.15)*L.rain-.06*L.fog;
   if(L.storm>.3&&now>nextBolt){if(nextBolt&&fxScale>0){if(indoor)flash([220,228,255],.35*fxScale);else lightning(.85*fxScale)}nextBolt=now+2500+Math.random()*6000}
   if(amt.sparkle>.2&&Math.random()<dt*1.5*amt.sparkle)burst(1);
   if(L.magic>.2&&Math.random()<dt*14*L.magic)burst(1);
@@ -312,7 +314,7 @@ function frameBody(now){
   for(let j=0;j<ROWS;j++){const fy=j/(ROWS-1);
     for(let i=0;i<COLS;i++){const k=j*COLS+i;
       let mm=cur.b*M*(1+(.02+.04*idle)*Math.sin(t*.9+ph[k]*3)*Math.sin(t*.37+ph[k]));
-      if(amt.flick>.01){fl[k]+=(Math.random()-fl[k])*.35;mm*=1-amt.flick*(.45*fl[k]-.08*(1-fy))}
+      if(amt.flick>.01){fl[k]+=(Math.random()-fl[k])*(drama?.6:.35);mm*=1-amt.flick*((drama?.85:.45)*fl[k]-.08*(1-fy))}
       const gy=.5;
       let r=cur.top[0]+(cur.bot[0]-cur.top[0])*gy,g=cur.top[1]+(cur.bot[1]-cur.top[1])*gy,b=cur.top[2]+(cur.bot[2]-cur.top[2])*gy;
       let wsum=0,tr=0,tg=0,tb=0;
@@ -322,9 +324,9 @@ function frameBody(now){
       if(L.fog>.01){const f=L.fog*.4*(.75+.25*Math.sin(i*.3+j*.2-t*.4));r+=(140-r)*f;g+=(145-g)*f;b+=(158-b)*f}
       buf[k*3]=r;buf[k*3+1]=g;buf[k*3+2]=b;
       if(amt.waves>.01)add(k,[170,225,255],amt.waves*.5*Math.max(0,Math.sin(j*.7-t*1.6+Math.sin(i*.4+t*.5)*1.2)));
-      if(amt.drift>.01)add(k,driftC,amt.drift*.18*Math.max(0,Math.sin(j*.3-t*.25+Math.sin(i*.2+t*.12)*1.4)));
+      if(amt.drift>.01)add(k,driftC,amt.drift*(drama?.45:.18)*Math.max(0,Math.sin(j*.3-t*.25+Math.sin(i*.2+t*.12)*1.4)));
       if(amt.caustic>.01){const c=Math.max(0,Math.sin(i*.9+t*1.3+Math.sin(j*.7-t))*Math.sin(j*.8-t*1.1+Math.sin(i*.6+t*.7)));add(k,[150,230,255],amt.caustic*.45*c*c)}
-      if(amt.stars>.01&&isStar[k])add(k,cur.starC,amt.stars*(.15+.45*Math.max(0,Math.sin(t*.55+ph[k]))));
+      if(amt.stars>.01&&isStar[k])add(k,cur.starC,drama?amt.stars*(.03+1.1*Math.pow(Math.max(0,Math.sin(t*1.3+ph[k]*7)),4)):amt.stars*(.15+.45*Math.max(0,Math.sin(t*.55+ph[k]))));
       if(L.wind>.01&&!indoor)add(k,[235,240,255],L.wind*.22*Math.max(0,Math.sin(i*.7-t*5+j*.25))**3);
       if(L.aurora>.01){const c=Math.exp(-((j-(5+3*Math.sin(i*.35+t*.5)))**2)/6),hue=.5+.5*Math.sin(i*.25+t*.3);add(k,mix([60,255,160],[170,90,255],hue),L.aurora*.9*c)}
       if(L.rainbow>.01){const d=Math.hypot(i-COLS/2+.5,j-ROWS*1.15)-ROWS*.78;if(d>-2.5&&d<2.5)add(k,hsv((d+2.5)/6),L.rainbow*.55*(1-Math.abs(d)/2.5))}
@@ -339,7 +341,7 @@ function frameBody(now){
   for(const f of snowP){f.y+=f.v*dt*.4;if(f.y>ROWS+1){f.y=-1;f.x=Math.random()*COLS}if(f.i<ns)dot(f.x+1.1*Math.sin(t*.5+f.p),f.y,[235,242,255],.4*Math.min(1,(f.y+1)/3),.8)}
   const nr=indoor?0:Math.round(18*Math.max(L.rain,L.storm));
   for(const d of rainP){d.y+=d.v*dt*.75;if(d.y>ROWS+2){d.y=-2;d.x=Math.random()*COLS}if(d.i<nr){const ci=Math.round(d.x);
-    for(let s=0;s<2;s++){const cj=Math.round(d.y)-s;if(ci>=0&&ci<COLS&&cj>=0&&cj<ROWS)add(cj*COLS+ci,[160,185,230],.26*(1-s*.45))}}}
+    for(let s=0;s<2;s++){const cj=Math.round(d.y)-s;if(ci>=0&&ci<COLS&&cj>=0&&cj<ROWS)add(cj*COLS+ci,[170,200,255],(drama?.6:.26)*(1-s*.45))}}}
   if(L.fireflies>.01)for(const f of flyP){const x=f.x+1.5*Math.sin(t*.4+f.p),y=f.y+1.2*Math.sin(t*.33+f.p*2);
     dot((x+COLS)%COLS,(y+ROWS)%ROWS,[215,255,70],L.fireflies*1.4*Math.max(0,Math.sin(t*1.3+f.p*3))**2,.6)}
   if(bolt.length&&bolt.life>.02){for(const k of bolt)add(k,[255,255,255],bolt.life);bolt.life*=Math.exp(-dt/0.12)}
@@ -349,6 +351,10 @@ function frameBody(now){
   flashA*=Math.exp(-dt/0.18);
   if(typeof Mood!=='undefined')Mood.blend(buf,now);
   if(typeof Painter!=='undefined')Painter.blend(buf,now);
+  if(drama){   // bold: anything that changes (flicker, twinkle, raindrops, drifting clouds) changes about 2.5x as much, and shadows go deeper while the brightest parts stay put
+    const ke=1-Math.exp(-dt/.7);let M=1;
+    for(let q=0;q<N*3;q++){const v=buf[q];dEma[q]+=(v-dEma[q])*ke;let d=(v-dEma[q])*1.5;d=d>140?140:d<-140?-140:d;const w=v+d;buf[q]=w<0?0:w;if(buf[q]>M)M=buf[q]}
+    for(let q=0;q<N*3;q++)buf[q]=M*Math.pow(buf[q]/M,1.3)}
   if(window.Glimmer)window.Glimmer.render(buf,now,dt);
   if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
@@ -375,6 +381,7 @@ function frameBody(now){
   ctx.restore();
 }
 requestAnimationFrame(frame);
+{const db=document.getElementById('drama');const lab=()=>db.textContent=drama?'Contrast: bold':'Contrast: soft';lab();db.addEventListener('click',()=>{drama=drama?0:1;try{localStorage.setItem('lullyDrama',drama)}catch(e){}lab();showHit(db.textContent)})}
 const DIFF=[{l:'Diffusion: plush',h:.15,sig:1.1},{l:'Diffusion: thin sheet',h:.6,sig:.6},{l:'Diffusion: perfect',h:0,sig:1.8}];let diffI=0;
 // LED spacing preview. Inches between LEDs; 0 = smooth (the picture as designed). The blanket strip gets "every Nth LED" (strip has 4 LEDs per inch).
 const SPACING=[{in:0,l:'LED spacing: smooth',strip:1},{in:-1,l:'LEDs: my blanket layout',strip:1},{in:1,l:'LED spacing: 1 inch',strip:4},{in:2,l:'LED spacing: 2 inches',strip:8},{in:3,l:'LED spacing: 3 inches',strip:12},{in:4,l:'LED spacing: 4 inches',strip:16}];
@@ -693,9 +700,10 @@ const Mood=(function(){
     star:{cols:[[255,240,200],[220,230,255],[255,220,150],[255,255,255]],size:1.2,n:12,life:14,v:[0,0],sway:0,stretch:1,spin:0,twinkle:1},
     firefly:{cols:[[200,255,90],[240,240,110]],size:1.5,n:6,life:9,v:[.05,.05],sway:.8,stretch:1,spin:0,blink:1},
     bubble:{cols:[[120,230,255],[170,200,255],[140,255,230]],size:2,n:6,life:9,v:[-.25,.05],sway:.4,stretch:1,spin:0},
-    cloud:{cols:[[235,235,245],[210,220,240]],size:3.6,n:3,life:18,v:[.12,.12],sway:0,stretch:1.7,spin:0}};
+    cloud:{cols:[[235,235,245],[210,220,240]],size:3.6,n:3,life:18,v:[.12,.12],sway:0,stretch:1.7,spin:0},
+    drop:{cols:[[170,205,255],[210,230,255],[140,180,255]],size:.8,n:18,life:2.2,v:[0,7],sway:0,stretch:1,spin:0,fade:.25,rate:9}};
   const FX2MOTIF={leaf:'leaf',petal:'petal',snowflake:'flake',ember:'ember',hearth:'ember',star:'star',firefly:'firefly',bubble:'bubble',cloud:'cloud'};
-  let sleepUntil=0,nightUntil=0,on=true,cur=null,tgt=null,motif=null,motifHold=0,last=0,T=0,dir=Math.random()*6.28;const items=[];
+  let fq=.5,sleepUntil=0,nightUntil=0,on=true,cur=null,tgt=null,motif=null,motifHold=0,last=0,T=0,dir=Math.random()*6.28;const items=[];
   const blobs=Array.from({length:6},(_,i)=>({x:Math.random()*COLS,y:Math.random()*ROWS,vx:(Math.random()-.5)*.3,vy:(Math.random()-.5)*.3,r:4+Math.random()*2.5,ci:i%4,ph:Math.random()*6.28}));
   const lerp=(a,b,k)=>a+(b-a)*k,lc=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k)];
   function rich(c,amt){const l=(c[0]+c[1]+c[2])/3;let o=c.map(x=>Math.max(0,l+(x-l)*amt));const mx=Math.max(1,...o),k=225/mx;return o.map(x=>Math.min(255,x*k))}
@@ -711,9 +719,13 @@ const Mood=(function(){
     const night=nw<nightUntil;
     tgt={pal:[a,rich(m,1.1),b,rich(w,1.1)],bright:night?.18:sleepy?.28:Math.max(.25,Math.min(.95,.25+br*.7)),speed:sleepy?.3:.45+drift*1.1};
     if(/\b(stars?|starry|starlight|twinkl\w*)\b/.test(txt)){motif='star';motifHold=nw+20000}
+    let last5='';try{last5=recent.slice(-5).join(' ').toLowerCase()}catch(e){}
+    if(/\b(fire|fireplace|campfire|crackl\w*|flames?|embers?|candles?|hearth|bonfire)\b/.test(last5)){motif='ember';motifHold=nw+20000}
+    else if(/\b(rain\w*|raindrops?|drizzl\w*|downpour|storm\w*|puddles?)\b/.test(last5)){motif='drop';motifHold=nw+20000}
+    else if(/\b(clouds?|cloudy|fluffy)\b/.test(last5)&&motif!=='star'){motif='cloud';motifHold=nw+20000}
     if(!cur)cur=JSON.parse(JSON.stringify(tgt));
     let best=null,bp=.62;for(const k in FX2MOTIF){const p=fx&&fx[k];if(p>bp){bp=p;best=FX2MOTIF[k]}}
-    if(motif==='star'&&nw<motifHold&&best!=='star')best=null;
+    if(nw<motifHold&&motif&&best!==motif)best=null;
     const now=performance.now();if(best){motif=best;motifHold=now+14000}else if(now>motifHold)motif=null;
   }
   function spawn(){const M=MOTIF[motif];if(!M)return;let bx=0,by=0,bd=-1;
@@ -725,22 +737,24 @@ const Mood=(function(){
     const sp=cur.speed,P=cur.pal;
     for(const b of blobs){b.x=(b.x+b.vx*sp*dt+COLS)%COLS;b.y=(b.y+b.vy*sp*dt+ROWS)%ROWS}
     // motifs: a few large ones, spaced apart, fading in and out slowly
-    const M=MOTIF[motif];if(M){const alive=items.filter(o=>o.kind===motif&&T-o.born<o.life-2).length;if(alive<M.n&&Math.random()<dt*.9)spawn()}
+    const M=MOTIF[motif];if(M){const alive=items.filter(o=>o.kind===motif&&T-o.born<o.life-2).length;if(alive<M.n&&Math.random()<dt*(M.rate||.9))spawn()}
     for(let i=items.length-1;i>=0;i--){const o=items[i],m=MOTIF[o.kind],age=T-o.born;if(age>o.life){items.splice(i,1);continue}
       const cd=Math.cos(dir),sd=Math.sin(dir);o.x=(o.x+(m.v[0]*cd-m.v[1]*sd)*sp*dt+Math.sin(T*.6+o.ph)*m.sway*dt+COLS)%COLS;
       o.y=(o.y+(m.v[0]*sd+m.v[1]*cd)*sp*dt+ROWS)%ROWS;o.rot+=m.spin*dt*Math.sin(T*.3+o.ph)}
-    const motifDim=items.length?.72:1;let k3=0;
+    const motifDim=items.length?(drama?.42:.72):1;
+    // a fire motif makes the whole blanket flicker like firelight
+    let fireK=1;if(drama&&motif==='ember'){fq=fq*.55+Math.random()*.45;fireK=.45+.75*fq}let k3=0;
     for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++,k3+=3){
-      const u=tnoise(x*.17,y*.17,T*.035*sp),v=.66+.34*tnoise(x*.23+7,y*.23,T*.05*sp+9);
+      const u=tnoise(x*.17,y*.17,T*.035*sp),v=(drama?.3:.66)+(drama?.7:.34)*tnoise(x*.23+7,y*.23,T*.05*sp+9);
       const q=Math.max(0,Math.min(.999,u*1.25-.12))*3,i0=Math.floor(q),f=sm(q-i0),c=lc(P[i0],P[Math.min(3,i0+1)],f);
       let r=c[0]*v*.78,g=c[1]*v*.78,b=c[2]*v*.78;
       for(const bl of blobs){const dx=Math.min(Math.abs(bl.x-x),COLS-Math.abs(bl.x-x)),dy=Math.min(Math.abs(bl.y-y),ROWS-Math.abs(bl.y-y)),d2=dx*dx+dy*dy;
         if(d2>bl.r*bl.r*4)continue;const w=Math.exp(-d2/(bl.r*bl.r))*(.3+.3*Math.sin(T*.11*sp+bl.ph)),pc=P[bl.ci];r+=pc[0]*w;g+=pc[1]*w;b+=pc[2]*w}
-      const B=cur.bright,mb=Math.max(.8,B);r*=motifDim*B;g*=motifDim*B;b*=motifDim*B;
+      const B=cur.bright*fireK,mb=Math.max(.8,cur.bright);r*=motifDim*B;g*=motifDim*B;b*=motifDim*B;
       for(const o of items){const m=MOTIF[o.kind];let dx=x-o.x,dy=y-o.y;dx-=COLS*Math.round(dx/COLS);dy-=ROWS*Math.round(dy/ROWS);
         if(dx*dx+dy*dy>o.s*o.s*6)continue;const cr=Math.cos(o.rot),sr=Math.sin(o.rot),ax=(dx*cr+dy*sr)/(o.s*m.stretch*.75),ay=(-dx*sr+dy*cr)/(o.s*.75);
-        const age=T-o.born;let a=Math.min(1,age/2.5,(o.life-age)/2.5);a=a<0?0:sm(a);
-        if(m.flicker)a*=.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle){const tw=.5+.5*Math.sin(T*(1.2+o.ph%1.5)+o.ph*3);a*=.12+.88*tw*tw}if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
+        const age=T-o.born;const fd=m.fade||2.5;let a=Math.min(1,age/fd,(o.life-age)/fd);a=a<0?0:sm(a);
+        if(m.flicker)a*=drama?.1+.9*Math.max(0,.5+.5*Math.sin(T*14+o.ph*5)*Math.sin(T*8.3+o.ph)+.35*(Math.random()-.5)):.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle){const tw=.5+.5*Math.sin(T*(drama?2.6:1.2)*(1+o.ph%1.5)+o.ph*3);a*=drama?.03+.97*tw**4:.12+.88*tw*tw}if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
         const w=Math.exp(-(ax*ax+ay*ay))*a*.95;r+=(o.c[0]*mb-r)*w;g+=(o.c[1]*mb-g)*w;b+=(o.c[2]*mb-b)*w}
       buf[k3]=r;buf[k3+1]=g;buf[k3+2]=b}
   }
@@ -1019,12 +1033,14 @@ function parseSentence(raw,fromCloud){
 function objFrame(dt,t,now){
   for(let n=objs.length-1;n>=0;n--){const o=objs[n];
     o.a+=((o.dying?0:1)-o.a)*Math.min(1,dt/1.5);if(o.dying&&o.a<.02){objs.splice(n,1);renderLayers();continue}
-    o.x+=o.vx*dt;o.y+=o.vy*dt;
+    // bold: things that travel (balloons, clouds, birds, comets) move clearly, at least ~1.6 squares a second, so the motion reads on the blanket
+    let mv=1;if(drama){const sp=Math.hypot(o.vx,o.vy);if(sp>.02)mv=Math.max(2.2,1.6/sp)}
+    o.x+=o.vx*dt*mv;o.y+=o.vy*dt*mv;
     const pad=o.shape==='blob'||o.shape==='glow'?o.size*1.2:1;
     if(o.x>COLS+pad){o.x=-pad;if(o.sway||o.streak)o.y=Math.random()*ROWS}if(o.x<-pad){o.x=COLS+pad;if(o.sway||o.streak)o.y=Math.random()*ROWS}
     if(o.y>ROWS+pad){o.y=-pad;if(o.sway||o.streak)o.x=Math.random()*COLS}if(o.y<-pad){o.y=ROWS+pad;if(o.sway||o.streak)o.x=Math.random()*COLS}
     let br=o.bright*o.a*(o.blink?(1-o.blink)+o.blink*(.5+.5*Math.sin(t*2.2+o.ph)):1);
-    if(o.flick)br*=1-o.flick*.5+o.flick*.5*(.5+.5*Math.sin(t*9+o.ph)*Math.sin(t*5.3+o.ph*2));
+    if(o.flick)br*=drama?1-o.flick*.85+o.flick*.85*Math.max(0,.5+.5*Math.sin(t*14+o.ph)*Math.sin(t*8.3+o.ph*2)+.3*(Math.random()-.5)):1-o.flick*.5+o.flick*.5*(.5+.5*Math.sin(t*9+o.ph)*Math.sin(t*5.3+o.ph*2));
     if(o.shape==='flake'||o.shape==='glow'){
       const sp=Math.hypot(o.vx,o.vy)||1,px=-o.vy/sp,py=o.vx/sp,sw=o.sway*Math.sin(t*1.2+o.ph);
       const draw=(x,y,a)=>{const r=o.size,i0=Math.max(0,Math.floor(x-r*2.5)),i1=Math.min(COLS-1,Math.ceil(x+r*2.5)),j0=Math.max(0,Math.floor(y-r*2.5)),j1=Math.min(ROWS-1,Math.ceil(y+r*2.5));
@@ -1581,21 +1597,23 @@ function playShowcase(){
   if(!tts){   // no voice on this device: play the words at reading speed
     const all=plan.flatMap(p=>p.ws.map(x=>x.w));let i=0;sc.timers.push(setInterval(()=>{if(i>=all.length){finish();return}scFeed(all[i++])},370));return}
   try{speechSynthesis.cancel()}catch(e){}
-  const voice=scVoice();
-  plan.forEach((p,idx)=>{
-    const u=new SpeechSynthesisUtterance(p.s);if(voice)u.voice=voice;u.lang='en-US';u.rate=.95;u.pitch=1.05;
-    u.onstart=()=>{if(!sc)return;p.t0=performance.now();
-      // if this phone doesn't report each spoken word, follow along at an even pace through the sentence
-      const tm=setInterval(()=>{if(!sc||p.boundary||p.next>=p.ws.length){clearInterval(tm);return}feedTo(p,(performance.now()-p.t0)/1000*14.5)},60);sc.timers.push(tm)};
-    u.onboundary=e=>{if(!sc)return;if(e.name&&e.name!=='word')return;p.boundary=true;feedTo(p,e.charIndex)};
-    // a sentence that 'ends' without really being spoken (speech blocked or failed) is left to the safety net below
-    u.onend=()=>{if(!sc||!p.t0||performance.now()-p.t0<300)return;flush(p);if(idx===plan.length-1)finish()};
-    u.onerror=()=>{};
-    speechSynthesis.speak(u)});
-  // safety net: if speech stops early or never starts, finish the story on screen
-  let quiet=0;sc.timers.push(setInterval(()=>{if(!sc||sc.ended)return;const busy=speechSynthesis.speaking||speechSynthesis.pending;quiet=busy?0:quiet+1;
-    if(quiet>=6){const rest=plan.flatMap(p=>p.ws.slice(p.next).map(x=>x.w));plan.forEach(p=>p.next=p.ws.length);let i=0;quiet=-1e9;
-      sc.timers.push(setInterval(()=>{if(i>=rest.length){finish();return}scFeed(rest[i++])},370))}},500));
+  const voice=scVoice();sc.utts=[];
+  // All sentences are queued right away (inside the tap, which iPhone requires for sound). The lights follow our own clock
+  // through the story at the voice's pace; whenever the phone reports a sentence starting, ending or a word being spoken,
+  // the clock snaps into step. (iPhone often stops reporting after the first sentence, which froze the lights before.)
+  const CPS=14.5,GAP=350;let t=performance.now()+300;
+  plan.forEach(p=>{p.est=p.s.length/CPS*1000;p.at=t;t+=p.est+GAP});
+  const shiftFrom=(i,to)=>{const d=to-plan[i].at;for(let j=i;j<plan.length;j++)plan[j].at+=d};
+  plan.forEach((p,idx)=>{try{
+    const u=new SpeechSynthesisUtterance(p.s);if(voice)u.voice=voice;u.lang='en-US';u.rate=.95;u.pitch=1.05;sc.utts.push(u);   // kept so the browser can't drop its events
+    u.onstart=()=>{if(sc)shiftFrom(idx,performance.now())};
+    u.onboundary=e=>{if(!sc)return;if(e.name&&e.name!=='word')return;feedTo(p,e.charIndex)};
+    u.onend=()=>{if(!sc)return;const el=performance.now()-p.at;if(el<p.est*.4)return;   // ignore an instant 'end' from a voice that never spoke
+      flush(p);if(idx+1<plan.length&&plan[idx+1].at>performance.now()+GAP)shiftFrom(idx+1,performance.now()+GAP);if(idx===plan.length-1)finish()};
+    speechSynthesis.speak(u)}catch(e){}});
+  sc.timers.push(setInterval(()=>{if(!sc)return;const now=performance.now();
+    for(const p of plan){if(now<p.at)break;feedTo(p,(now-p.at)/1000*CPS)}
+    const L=plan[plan.length-1];if(now>L.at+L.est+1500)finish()},60));
 }
 scBtn.addEventListener('click',playShowcase);
 // ======================================================================
@@ -1777,7 +1795,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=47;let busy=0;
+(function(){const V=48;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();

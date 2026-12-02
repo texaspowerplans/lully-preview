@@ -157,7 +157,7 @@ void loop() {
   if (lastFrameMs == 0) return;            // keep the status color until the app sends something
 
   bool stale = now - lastFrameMs > 20000;  // phone closed: fade to a faint warm glow
-  float k = instant ? 1.0f : stale ? 0.01f : 0.12f;
+  float k = instant ? 1.0f : stale ? 0.01f : 0.3f;   // 0.3: follows flicker and twinkle closely (was 0.12, which softened them)
   for (int i = 0; i < LED_COUNT * 3; i++) {
     float target = stale ? ((i % 3 == 0) ? 60 : (i % 3 == 1) ? 30 : 10) : tgt[i];
     cur[i] += (target - cur[i]) * k;
