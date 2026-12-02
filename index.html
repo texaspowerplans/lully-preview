@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v41 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v42 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -810,7 +810,7 @@ const Calib=(function(){
   function rawFrame(out){const n=LedMap.n(),a=LedMap.anchors();out.fill(0);
     for(let i=0;i<n;i++){const o=2+i*3;if(i===k){out[o]=255;out[o+1]=255;out[o+2]=255}else if(a[i]){out[o+1]=50}else{out[o+2]=6}}}
   function patColor(x,y){const d=Math.hypot(x-.5,y-.5);if(d<.1)return[255,255,255];return x<.5?(y<.5?[255,30,30]:[40,80,255]):(y<.5?[40,230,60]:[255,255,0])}
-  function overrideBuf(buf){if(!on||!pattern)return;for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const c=patColor((i+.5)/COLS,(j+.5)/ROWS),o=(j*COLS+i)*3;buf[o]=c[0];buf[o+1]=c[1];buf[o+2]=c[2]}}
+  function overrideBuf(buf){if(!on||!pattern)return;for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const c=patColor((i+.5)/COLS,(j+.5)/ROWS),o=(j*COLS+i)*3;const m=typeof masterB!=='undefined'?masterB:1;buf[o]=c[0]*m;buf[o+1]=c[1]*m;buf[o+2]=c[2]*m}}   // the Brightness setting applies to the test too
   function draw(ctx){if(!on)return;const n=LedMap.n(),a=LedMap.anchors();
     for(let i=0;i<n;i++){const p=LedMap.pos(i);ctx.fillStyle=a[i]?'rgba(80,255,120,.95)':'rgba(255,255,255,.45)';ctx.beginPath();ctx.arc(bx+p[0]*bw,by+p[1]*bh,a[i]?3.2:1.6,0,7);ctx.fill()}
     if(!pattern){const p=LedMap.pos(k);ctx.strokeStyle='#ffd54a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(bx+p[0]*bw,by+p[1]*bh,9,0,7);ctx.stroke()}}
@@ -1548,7 +1548,7 @@ document.getElementById('typed').addEventListener('submit',e=>{
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=41;let busy=0;
+(function(){const V=42;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
