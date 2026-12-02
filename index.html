@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v46 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v47 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -60,6 +60,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
   <div class="row">
     <button id="go">Start listening</button>
     <button id="demo" class="ghost">Demo</button>
+    <button id="showcase" class="ghost">Showcase</button>
     <button id="setbtn" class="ghost" aria-expanded="false">Settings</button>
   </div>
   <div id="settings">
@@ -1516,6 +1517,7 @@ function uiStopped(){goBtn.textContent='Start listening';goBtn.classList.remove(
 function stopAll(){running=false;stopWeb();stopVosk();if(window.Glimmer)window.Glimmer.detach();uiStopped()}
 goBtn.addEventListener('click',async()=>{
   if(running){stopAll();return}
+  if(sc)stopShowcase();
   warn.style.display='none';running=true;startedAt=performance.now();results=0;loadAI();
   goBtn.textContent='Stop';goBtn.classList.add('stop');status('Starting… allow the microphone if asked');
   try{if('wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wakeLock=w).catch(()=>{})}catch(_){}
@@ -1539,7 +1541,7 @@ let demoTimer=null,demoBtn=null;
 function stopDemo(){clearInterval(demoTimer);demoTimer=null;if(demoBtn)demoBtn.textContent=demoBtn.dataset.l;demoBtn=null}
 function playDemo(btn,txt){
   if(demoTimer){const same=demoBtn===btn;stopDemo();if(same)return}
-  loadAI();if(window.Glimmer)window.Glimmer.reset(true);demoBtn=btn;btn.dataset.l=btn.dataset.l||btn.textContent;btn.textContent='Stop';
+  if(sc)stopShowcase();loadAI();if(window.Glimmer)window.Glimmer.reset(true);demoBtn=btn;btn.dataset.l=btn.dataset.l||btn.textContent;btn.textContent='Stop';
   const ws=txt.split(' ');let i=0;finalText='';
   demoTimer=setInterval(()=>{if(i>=ws.length){stopDemo();return}feedWord(ws[i]);finalText+=' '+ws[i];interim='';render();i++},380);
 }
@@ -1549,6 +1551,53 @@ document.getElementById('typed').addEventListener('submit',e=>{
   e.preventDefault();loadAI();const inp=document.getElementById('line');const v=inp.value.trim();if(!v)return;
   for(const w of v.split(/\s+/))feedWord(w);finalText+=' '+v;interim='';render();inp.value='';inp.blur();
 });
+// ---------- Showcase: a one-minute story, read aloud by the phone, that shows off everything the blanket can do ----------
+const SHOWCASE=`Once upon a time, a little hot air balloon soared through a sunny summer sky full of fluffy white clouds. Below, a meadow bloomed with red, orange, yellow and purple flowers, and butterflies danced. Suddenly a storm rolled in. Thunder! Lightning! Rain came pouring down. Then the sun came out, and a rainbow stretched across the sky. The balloon drifted over the ocean, where waves sparkled and glowing jellyfish swam in the coral reef. Ahead stood a huge volcano. It rumbled, and then it erupted! Red lava shot into the sky. Kaboom! Fireworks exploded in pink, green and gold. That night, under the midnight moon, a million stars began to twinkle. The northern lights danced in green and purple, and fireflies blinked over the dark forest. Snowflakes swirled over the icy mountains. Countdown! Liftoff! A rocket zoomed into space, past planets and a shining comet, faster than warp speed! At last, the balloon floated home to a cozy cottage, warm and glowing by the fireplace.`;
+let sc=null;
+const scBtn=document.getElementById('showcase');
+function scVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
+  for(const n of ['Samantha','Ava','Allison','Susan','Serena','Karen','Moira','Daniel','Google US English'])for(const v of vs)if(v.name.indexOf(n)>=0)return v;return vs[0]||null}catch(e){return null}}
+try{if(window.speechSynthesis)speechSynthesis.getVoices()}catch(e){}
+function scFeed(w){if(!sc)return;feedWord(w);finalText+=' '+w;interim='';render()}
+function stopShowcase(){if(!sc)return;const p=sc.prev;sc.timers.forEach(t=>clearInterval(t));try{speechSynthesis.cancel()}catch(e){}sc=null;scBtn.textContent='Showcase';
+  if(p.mood&&!Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: soft glow'}
+  effectsMode=p.fx;if(effectsMode==='off'){clearFx();for(const x in LAYERS){lev[x]=0;setLayer(x,false)}}
+  react=p.react;applyReact()}
+function playShowcase(){
+  if(sc){stopShowcase();return}
+  if(running)stopAll();stopDemo();
+  sc={prev:{mood:Mood.on(),fx:effectsMode,react},timers:[],fed:0,words:[],ended:false};
+  // the full, vivid look for the length of the story: classic scenes with every effect, quick reactions
+  if(Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: classic'}
+  effectsMode='full';react='lively';applyReact();clearFx();for(const x in LAYERS){lev[x]=0;setLayer(x,false)}for(const x in ev)ev[x]=0;
+  loadAI();if(window.Glimmer)window.Glimmer.reset();finalText='';interim='';render();scBtn.textContent='Stop';
+  const sents=SHOWCASE.match(/[^.!?]+[.!?]+/g).map(s=>s.trim());
+  // each word with its character position inside its sentence
+  const plan=sents.map(s=>{const ws=[];s.replace(/\S+/g,(m,i)=>{ws.push({w:m,at:i});return m});return{s,ws,next:0,boundary:false}});
+  const feedTo=(p,ch)=>{while(p.next<p.ws.length&&p.ws[p.next].at<=ch)scFeed(p.ws[p.next++].w)};
+  const flush=p=>feedTo(p,1e9);
+  const finish=()=>{if(!sc||sc.ended)return;sc.ended=true;plan.forEach(flush);const me=sc;setTimeout(()=>{if(sc===me)stopShowcase()},45000)};
+  const tts=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
+  if(!tts){   // no voice on this device: play the words at reading speed
+    const all=plan.flatMap(p=>p.ws.map(x=>x.w));let i=0;sc.timers.push(setInterval(()=>{if(i>=all.length){finish();return}scFeed(all[i++])},370));return}
+  try{speechSynthesis.cancel()}catch(e){}
+  const voice=scVoice();
+  plan.forEach((p,idx)=>{
+    const u=new SpeechSynthesisUtterance(p.s);if(voice)u.voice=voice;u.lang='en-US';u.rate=.95;u.pitch=1.05;
+    u.onstart=()=>{if(!sc)return;p.t0=performance.now();
+      // if this phone doesn't report each spoken word, follow along at an even pace through the sentence
+      const tm=setInterval(()=>{if(!sc||p.boundary||p.next>=p.ws.length){clearInterval(tm);return}feedTo(p,(performance.now()-p.t0)/1000*14.5)},60);sc.timers.push(tm)};
+    u.onboundary=e=>{if(!sc)return;if(e.name&&e.name!=='word')return;p.boundary=true;feedTo(p,e.charIndex)};
+    // a sentence that 'ends' without really being spoken (speech blocked or failed) is left to the safety net below
+    u.onend=()=>{if(!sc||!p.t0||performance.now()-p.t0<300)return;flush(p);if(idx===plan.length-1)finish()};
+    u.onerror=()=>{};
+    speechSynthesis.speak(u)});
+  // safety net: if speech stops early or never starts, finish the story on screen
+  let quiet=0;sc.timers.push(setInterval(()=>{if(!sc||sc.ended)return;const busy=speechSynthesis.speaking||speechSynthesis.pending;quiet=busy?0:quiet+1;
+    if(quiet>=6){const rest=plan.flatMap(p=>p.ws.slice(p.next).map(x=>x.w));plan.forEach(p=>p.next=p.ws.length);let i=0;quiet=-1e9;
+      sc.timers.push(setInterval(()=>{if(i>=rest.length){finish();return}scFeed(rest[i++])},370))}},500));
+}
+scBtn.addEventListener('click',playShowcase);
 // ======================================================================
 // Glimmer (from Lully v2): the blanket also follows the reader's VOICE and walks the child to sleep.
 //  - a soft glow that breathes with the reader's voice, in the current scene's own colors, with tiny ripples on syllables
@@ -1728,7 +1777,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=46;let busy=0;
+(function(){const V=47;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
