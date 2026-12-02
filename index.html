@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v43 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v44 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -841,7 +841,7 @@ const Blanket=(function(){
     const c=prompt('Pairing code from the ESP32 setup page:',code||'lully-');if(!c)return;code=c.trim();try{localStorage.setItem('lullyBlanket',code)}catch(e){}connect();
   });
   if(code)connect();
-  const CAP=520;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
+  const CAP=350;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
   // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
   function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
   setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000};echoN=0;foreignN=0},1000);
@@ -852,7 +852,7 @@ const Blanket=(function(){
     if(out.length!==2+n*3)out=new Uint8Array(2+n*3);
     if(Calib.on()){Calib.rawFrame(out);out[0]=82;out[1]=87}   // same message type as normal scenes (proven to work)
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
-    // the middle of the blanket is farthest from the power wires: full white there drops out, so cap each LED's total (r+g+b) at about 70% of full white
+    // the middle of the blanket is farthest from the power wires: full white there drops out, so cap each LED's total (r+g+b) at about half of full white
     for(let i=0;i<n;i++){const o=2+i*3,t=out[o]+out[o+1]+out[o+2];if(t>CAP){const f=CAP/t;out[o]=out[o]*f;out[o+1]=out[o+1]*f;out[o+2]=out[o+2]*f}}
     // only the copy of Lully on screen drives the blanket; a background Safari tab or app stays quiet
     if(document.hidden)return;
@@ -1550,7 +1550,7 @@ document.getElementById('typed').addEventListener('submit',e=>{
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=43;let busy=0;
+(function(){const V=44;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
