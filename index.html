@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v37 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v38 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -789,9 +789,11 @@ const Calib=(function(){
     <button class="chip" data-a="done">Done</button></div>`;
   document.querySelector('.bottom').prepend(panel);
   const txt=panel.querySelector('#cbtxt');
+  function linkTxt(){const L=window.LullyLink;if(!L)return'';return L.other?'<br><b style="color:#ffb347">Another copy of Lully (a Safari tab or the home-screen app) is also sending to the blanket. Close it.</b>':''}
+  setInterval(()=>{if(on)upd()},1000);
   function upd(){const a=LedMap.anchors(),n=LedMap.n(),cnt=Object.keys(a).length;
     txt.innerHTML=pattern?'<b>Center test.</b> Red top-left, green top-right, blue bottom-left, yellow bottom-right, white circle in the middle. If the blanket matches, you are done.'
-      :`<b>LED ${k+1} of ${n}</b> is lit bright white on the blanket${a[k]?' (already placed: tap again to move it)':''}. Tap where it is on the picture. ${cnt} placed. Tip: place the LEDs where the string turns or bends.`;
+      :`<b>LED ${k+1} of ${n}</b> is lit bright white on the blanket${a[k]?' (already placed: tap again to move it)':''}. Tap where it is on the picture. ${cnt} placed. Tip: place the LEDs where the string turns or bends.`+linkTxt();
     panel.querySelector('[data-a=step]').textContent='Step: '+step;panel.querySelector('[data-a=pat]').textContent=pattern?'Back to mapping':'Center test'}
   panel.addEventListener('click',e=>{e.stopPropagation();const a=e.target.dataset&&e.target.dataset.a;if(!a)return;const n=LedMap.n();
     if(a==='prev')k=Math.max(0,k-step);if(a==='next')k=Math.min(n-1,k+step);
@@ -827,7 +829,8 @@ const Blanket=(function(){
     topic='lully/'+code+'/frame';
     client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'lully-app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:2000,connectTimeout:8000});
     client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
-    client.on('message',(t,m)=>{if(t.endsWith('/status')){const on=String(m)==='online';label(on?'Blanket: '+code+' ✓ online':'Blanket: '+code+' · blanket offline')}});
+    client.subscribe(topic);
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/status')){const on=String(m)==='online';label(on?'Blanket: '+code+' ✓ online':'Blanket: '+code+' · blanket offline')}});
     client.on('close',()=>{ok=false;label('Blanket: reconnecting…')});
     client.on('error',()=>{ok=false;label('Blanket: relay error')});
   }
@@ -837,7 +840,10 @@ const Blanket=(function(){
     const c=prompt('Pairing code from the ESP32 setup page:',code||'lully-');if(!c)return;code=c.trim();try{localStorage.setItem('lullyBlanket',code)}catch(e){}connect();
   });
   if(code)connect();
-  let lastSp=0;
+  let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
+  // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
+  function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
+  setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000};echoN=0;foreignN=0},1000);
   function send(buf,now){
     if(!ok||now-lastSend<100)return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
@@ -845,6 +851,11 @@ const Blanket=(function(){
     if(out.length!==2+n*3)out=new Uint8Array(2+n*3);
     if(Calib.on()){Calib.rawFrame(out);out[0]=82;out[1]=87}   // same message type as normal scenes (proven to work)
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
+    // only the copy of Lully on screen drives the blanket; a background Safari tab or app stays quiet
+    if(document.hidden)return;
+    // an unchanged picture is re-sent once a second (keeps the blanket awake) instead of 10 times a second
+    const h=fh(out);if(h===lastSig&&now-lastFull<1000)return;lastSig=h;lastFull=now;
+    sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
   const api={send,on:()=>ok,spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
@@ -1536,7 +1547,7 @@ document.getElementById('typed').addEventListener('submit',e=>{
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=37;let busy=0;
+(function(){const V=38;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
