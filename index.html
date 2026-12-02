@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v44 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v45 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -814,7 +814,7 @@ const Calib=(function(){
   function draw(ctx){if(!on)return;const n=LedMap.n(),a=LedMap.anchors();
     for(let i=0;i<n;i++){const p=LedMap.pos(i);ctx.fillStyle=a[i]?'rgba(80,255,120,.95)':'rgba(255,255,255,.45)';ctx.beginPath();ctx.arc(bx+p[0]*bw,by+p[1]*bh,a[i]?3.2:1.6,0,7);ctx.fill()}
     if(!pattern){const p=LedMap.pos(k);ctx.strokeStyle='#ffd54a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(bx+p[0]*bw,by+p[1]*bh,9,0,7);ctx.stroke()}}
-  return{start,stop,tap,rawFrame,overrideBuf,draw,on:()=>on&&!pattern};
+  return{start,stop,tap,rawFrame,overrideBuf,draw,on:()=>on&&!pattern,active:()=>on};
 })();
 window.LullyCalib=Calib;
 const Blanket=(function(){
@@ -949,6 +949,7 @@ const Cloud=(function(){
   return{sentence(t){t=(t||'').trim();if(!t)return;story.push(t);if(story.length>80)story.shift();if(mode!=='off'&&pass)send(t)},on:()=>mode!=='off'};
 })();
 function parseSentence(raw,fromCloud){
+  if(window.LullyCalib&&LullyCalib.active())LullyCalib.stop();   // a story or demo ends calibration / the center test, so the scenes show again
   if(!fromCloud)Cloud.sentence(raw.join(' '));
   const ws=mergeThings(raw.map(norm).filter(Boolean));if(!ws.length)return;
   const now=performance.now();
@@ -1550,7 +1551,7 @@ document.getElementById('typed').addEventListener('submit',e=>{
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=44;let busy=0;
+(function(){const V=45;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
