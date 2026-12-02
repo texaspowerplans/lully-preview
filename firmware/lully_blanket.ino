@@ -25,7 +25,7 @@
 #define DATA_PIN       13          // data wire -> GPIO 13 through a 220-330 ohm resistor
 #define LED_COUNT      200         // total LEDs on the chained string(s)
 #define LED_TYPE       WS2812B     // BTF 12V pebble strings use WS2812B. If colors look wrong, see COLOR_ORDER
-#define COLOR_ORDER    GRB         // if red shows as green, try RGB
+#define COLOR_ORDER    RGB         // these 12V pebbles take red, green, blue in that order (GRB swapped red and green)
 #define LED_WATTS      0.1f        // power of ONE LED at full white (12V pebbles: 0.1 W; 5V strip LEDs: about 0.3 W)
 #define POWER_BUDGET_W 20.0f       // most watts the LEDs may use. 12V 2A adapter/power bank: 20. 12V 3A: 30. 12V 5A: 50
 // -----------------------------------
