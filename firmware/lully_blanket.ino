@@ -45,16 +45,17 @@ WiFiClient net;
 PubSubClient mqtt(net);
 Preferences prefs;
 char code[33] = "", topic[64], statusTopic[64];
-uint32_t lastFrameMs = 0, testUntil = 0;
+uint32_t lastFrameMs = 0, testUntil = 0, dbgFrames = 0, dbgOther = 0, dbgLen = 0;
 uint8_t spacing = 1, gammaT[256];
 bool instant = false;                    // calibration frames show immediately (no glide)
 
 void statusColor(CRGB c) { fill_solid(leds, LED_COUNT, c); FastLED.show(); }
 
 void onMessage(char* t, byte* p, unsigned int len) {
+  dbgLen = len;
   if (len == RAW_BYTES && p[0] == 'R' && (p[1] == 'W' || p[1] == 'I')) {   // per-LED colors (RI = show instantly)
     for (int i = 0; i < LED_COUNT * 3; i++) tgt[i] = p[2 + i];
-    instant = p[1] == 'I'; lastFrameMs = millis();
+    instant = p[1] == 'I'; lastFrameMs = millis(); dbgFrames++;
   } else if (len == FRAME_BYTES) {         // legacy 16x20 picture: lay the string out as a simple snake
     const int rows = 14, per = (LED_COUNT + rows - 1) / rows;
     for (int i = 0; i < LED_COUNT; i++) {
@@ -64,7 +65,7 @@ void onMessage(char* t, byte* p, unsigned int len) {
     }
     instant = false; lastFrameMs = millis();
   } else if (len == 3 && p[0] == 's' && p[1] == 'p') {   // spacing preview: light only every Nth LED
-    spacing = max<int>(1, p[2]); prefs.putUChar("spacing", spacing);
+    uint8_t ns = max<int>(1, p[2]); if (ns != spacing) { spacing = ns; prefs.putUChar("spacing", spacing); }   // only write flash when it changes
   } else if (len == 4 && memcmp(p, "test", 4) == 0) {
     testUntil = millis() + 15000;
   }
@@ -170,6 +171,15 @@ void loop() {
   if (watts > POWER_BUDGET_W) {            // never ask more of the power supply than it can give
     uint8_t s = (uint8_t)(255 * POWER_BUDGET_W / watts);
     for (int i = 0; i < LED_COUNT; i++) leds[i].nscale8_video(s);
+  }
+  static uint32_t lastDbg = 0;               // once a second: what the blanket is receiving and showing (Serial Monitor, 115200)
+  if (now - lastDbg > 1000) {
+    lastDbg = now; int bi = 0; float bt = -1, bc = 0;
+    for (int i = 0; i < LED_COUNT; i++) { float v = tgt[i*3] + tgt[i*3+1] + tgt[i*3+2]; if (v > bt) { bt = v; bi = i; } }
+    bc = cur[bi*3] + cur[bi*3+1] + cur[bi*3+2];
+    Serial.printf("frames/s %u  last msg %u bytes  brightest LED %d  wants %.0f  showing %.0f  sent %d,%d,%d  spacing %d  watts %.1f%s\n",
+      dbgFrames, dbgLen, bi + 1, bt / 3, bc / 3, leds[bi].r, leds[bi].g, leds[bi].b, spacing, watts, stale ? "  STALE" : "");
+    dbgFrames = 0;
   }
   FastLED.show();
 }
