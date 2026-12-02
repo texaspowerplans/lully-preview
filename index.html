@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v49 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v50 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -88,6 +88,8 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
     <div class="grp"><h3>Listening and demos</h3><div class="row">
       <button id="eng" class="ghost chip">Engine</button>
       <button id="aidemo" class="ghost chip">AI demo</button>
+      <select id="voicesel" class="ghost chip" style="max-width:100%"><option>Voice: loading…</option></select>
+      <button id="pacebtn" class="ghost chip">Pace: relaxed</button>
       <button id="fxmode" class="ghost chip" style="display:none">Effects: off</button>
     </div></div>
   </div>
@@ -1571,8 +1573,15 @@ document.getElementById('typed').addEventListener('submit',e=>{
 const SHOWCASE=`Once upon a time, a little hot air balloon soared through a sunny summer sky full of fluffy white clouds. Below, a meadow bloomed with red, orange, yellow and purple flowers, and butterflies danced. Suddenly a storm rolled in. Thunder! Lightning! Rain came pouring down. Then the sun came out, and a rainbow stretched across the sky. The balloon drifted over the ocean, where waves sparkled and glowing jellyfish swam in the coral reef. Ahead stood a huge volcano. It rumbled, and then it erupted! Red lava shot into the sky. Kaboom! Fireworks exploded in pink, green and gold. That night, under the midnight moon, a million stars began to twinkle. The northern lights danced in green and purple, and fireflies blinked over the dark forest. Snowflakes swirled over the icy mountains. Countdown! Liftoff! A rocket zoomed into space, past planets and a shining comet, faster than warp speed! At last, the balloon floated home to a cozy cottage, warm and glowing by the fireplace.`;
 let sc=null;
 const scBtn=document.getElementById('showcase');
-function scVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
-  for(const n of ['Samantha','Ava','Allison','Susan','Serena','Karen','Moira','Daniel','Google US English'])for(const v of vs)if(v.name.indexOf(n)>=0)return v;return vs[0]||null}catch(e){return null}}
+// the narrator: the best voice this phone has. On iPhone the natural-sounding ones are the free "Premium" and "Enhanced" downloads.
+const NOVELTY=/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Rocko|Shelley|Flo|Eddy|Reed|Sandy/;
+const vq=v=>/premium/i.test(v.voiceURI+v.name)?3:/enhanced|neural|natural|online/i.test(v.voiceURI+v.name)?2:/Samantha|Ava|Zoe|Allison|Evan|Nathan|Serena|Daniel|Google US English/.test(v.name)?1:0;
+const vlabel=v=>v.name.replace(/\s*\(.*\)/,'')+(vq(v)===3?' (Premium)':vq(v)===2?' (Enhanced)':'')+' · '+v.lang.replace('en-','');
+function voiceList(){try{return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)&&!NOVELTY.test(v.name)).sort((a,b)=>vq(b)-vq(a)||(/en-US/.test(b.lang)-/en-US/.test(a.lang))||a.name.localeCompare(b.name))}catch(e){return[]}}
+let voicePick='';try{voicePick=localStorage.getItem('lullyVoice')||''}catch(e){}
+function scVoice(){const vs=voiceList();return vs.find(v=>v.voiceURI===voicePick)||vs[0]||null}
+const PACES={brisk:{l:'Pace: brisk',rate:.95},relaxed:{l:'Pace: relaxed',rate:.82},slow:{l:'Pace: slow',rate:.7}};
+let pace='relaxed';try{pace=localStorage.getItem('lullyPace')||'relaxed';if(!PACES[pace])pace='relaxed'}catch(e){}
 try{if(window.speechSynthesis)speechSynthesis.getVoices()}catch(e){}
 function scFeed(w){if(!sc)return;feedWord(w);finalText+=' '+w;interim='';render()}
 function stopShowcase(){if(!sc)return;const p=sc.prev;sc.timers.forEach(t=>clearInterval(t));try{speechSynthesis.cancel()}catch(e){}sc=null;scBtn.textContent='Showcase';
@@ -1601,11 +1610,11 @@ function playShowcase(){
   // All sentences are queued right away (inside the tap, which iPhone requires for sound). The lights follow our own clock
   // through the story at the voice's pace; whenever the phone reports a sentence starting, ending or a word being spoken,
   // the clock snaps into step. (iPhone often stops reporting after the first sentence, which froze the lights before.)
-  const CPS=14.5,GAP=350;let t=performance.now()+300;
+  const CPS=14.5*PACES[pace].rate/.95,GAP=350;let t=performance.now()+300;
   plan.forEach(p=>{p.est=p.s.length/CPS*1000;p.at=t;t+=p.est+GAP});
   const shiftFrom=(i,to)=>{const d=to-plan[i].at;for(let j=i;j<plan.length;j++)plan[j].at+=d};
   plan.forEach((p,idx)=>{try{
-    const u=new SpeechSynthesisUtterance(p.s);if(voice)u.voice=voice;u.lang='en-US';u.rate=.95;u.pitch=1.05;sc.utts.push(u);   // kept so the browser can't drop its events
+    const u=new SpeechSynthesisUtterance(p.s);if(voice)u.voice=voice;u.lang=voice?voice.lang:'en-US';u.rate=PACES[pace].rate;u.pitch=1;sc.utts.push(u);   // kept so the browser can't drop its events
     u.onstart=()=>{if(sc)shiftFrom(idx,performance.now())};
     u.onboundary=e=>{if(!sc)return;if(e.name&&e.name!=='word')return;feedTo(p,e.charIndex)};
     u.onend=()=>{if(!sc)return;const el=performance.now()-p.at;if(el<p.est*.4)return;   // ignore an instant 'end' from a voice that never spoke
@@ -1616,6 +1625,15 @@ function playShowcase(){
     const L=plan[plan.length-1];if(now>L.at+L.est+1500)finish()},60));
 }
 scBtn.addEventListener('click',playShowcase);
+{const sel=document.getElementById('voicesel'),pb=document.getElementById('pacebtn');
+ const fill=()=>{const vs=voiceList(),cur=scVoice();if(!vs.length)return;sel.innerHTML='';
+   vs.forEach(v=>{const o=document.createElement('option');o.value=v.voiceURI;o.textContent='Voice: '+vlabel(v);if(cur&&v.voiceURI===cur.voiceURI)o.selected=true;sel.append(o)})};
+ fill();try{speechSynthesis.onvoiceschanged=fill}catch(e){}setTimeout(fill,1500);
+ const sample=()=>{try{speechSynthesis.cancel();const v=scVoice(),u=new SpeechSynthesisUtterance('Once upon a time, under a sky full of stars.');if(v){u.voice=v;u.lang=v.lang}u.rate=PACES[pace].rate;speechSynthesis.speak(u)}catch(e){}};
+ sel.addEventListener('click',e=>e.stopPropagation());
+ sel.addEventListener('change',()=>{voicePick=sel.value;try{localStorage.setItem('lullyVoice',voicePick)}catch(e){}sample()});
+ pb.textContent=PACES[pace].l;
+ pb.addEventListener('click',e=>{e.stopPropagation();pace=pace==='brisk'?'relaxed':pace==='relaxed'?'slow':'brisk';try{localStorage.setItem('lullyPace',pace)}catch(e){}pb.textContent=PACES[pace].l;sample()});}
 // ======================================================================
 // Glimmer (from Lully v2): the blanket also follows the reader's VOICE and walks the child to sleep.
 //  - a soft glow that breathes with the reader's voice, in the current scene's own colors, with tiny ripples on syllables
@@ -1795,7 +1813,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=49;let busy=0;
+(function(){const V=50;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
