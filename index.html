@@ -48,7 +48,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v45 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v46 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -348,6 +348,7 @@ function frameBody(now){
   flashA*=Math.exp(-dt/0.18);
   if(typeof Mood!=='undefined')Mood.blend(buf,now);
   if(typeof Painter!=='undefined')Painter.blend(buf,now);
+  if(window.Glimmer)window.Glimmer.render(buf,now,dt);
   if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
   if(typeof Blanket!=='undefined')Blanket.send(buf,now);
@@ -950,7 +951,7 @@ const Cloud=(function(){
 })();
 function parseSentence(raw,fromCloud){
   if(window.LullyCalib&&LullyCalib.active())LullyCalib.stop();   // a story or demo ends calibration / the center test, so the scenes show again
-  if(!fromCloud)Cloud.sentence(raw.join(' '));
+  if(!fromCloud){Cloud.sentence(raw.join(' '));if(window.Glimmer)window.Glimmer.sentence(raw.join(' '))}
   const ws=mergeThings(raw.map(norm).filter(Boolean));if(!ws.length)return;
   const now=performance.now();
   // sentence-wide modifiers
@@ -1129,6 +1130,7 @@ function doFx(f,word){
 function feedWord(raw){
   noteSentenceWord(raw);
   const w=norm(raw);if(!w)return;
+  if(window.Glimmer)window.Glimmer.word(w);
   noteWord(w);
   const now=performance.now(),pair=prevWord+' '+w;prevWord=w;
   if(TIMEW.has(w)){boostUntil=now+6000}
@@ -1496,7 +1498,7 @@ async function startVosk(){
   voskRec=new voskModel.KaldiRecognizer(ac.sampleRate);prevPartial=[];
   voskRec.on('partialresult',m=>{const p=(m.result.partial||'').trim();if(!p)return;const ws=p.split(/\s+/);diffFeed(ws,prevPartial);prevPartial=ws;interim=p;render();tick()});
   voskRec.on('result',m=>{const t=(m.result.text||'').trim();if(t){diffFeed(t.split(/\s+/),prevPartial);finalText+=' '+t;speechFinal(t)}prevPartial=[];interim='';render();tick()});
-  src=ac.createMediaStreamSource(stream);
+  src=ac.createMediaStreamSource(stream);if(window.Glimmer)window.Glimmer.attach(ac,src);
   node=ac.createScriptProcessor(4096,1,1);
   node.onaudioprocess=e=>{try{voskRec&&voskRec.acceptWaveform(e.inputBuffer)}catch(_){}};
   src.connect(node);node.connect(ac.destination);
@@ -1511,14 +1513,15 @@ function stopVosk(){
 
 // --- Controls ---
 function uiStopped(){goBtn.textContent='Start listening';goBtn.classList.remove('stop');status('Stopped');if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}}
-function stopAll(){running=false;stopWeb();stopVosk();uiStopped()}
+function stopAll(){running=false;stopWeb();stopVosk();if(window.Glimmer)window.Glimmer.detach();uiStopped()}
 goBtn.addEventListener('click',async()=>{
   if(running){stopAll();return}
   warn.style.display='none';running=true;startedAt=performance.now();results=0;loadAI();
   goBtn.textContent='Stop';goBtn.classList.add('stop');status('Starting… allow the microphone if asked');
   try{if('wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wakeLock=w).catch(()=>{})}catch(_){}
   try{
-    if(engine==='web')startWeb();else await startVosk();
+    if(window.Glimmer)window.Glimmer.reset(true);
+    if(engine==='web'){startWeb();if(window.Glimmer)window.Glimmer.ownMic()}else await startVosk();
   }catch(err){
     stopAll();
     const blocked=err&&(err.name==='NotAllowedError'||err.name==='SecurityError');
@@ -1536,7 +1539,7 @@ let demoTimer=null,demoBtn=null;
 function stopDemo(){clearInterval(demoTimer);demoTimer=null;if(demoBtn)demoBtn.textContent=demoBtn.dataset.l;demoBtn=null}
 function playDemo(btn,txt){
   if(demoTimer){const same=demoBtn===btn;stopDemo();if(same)return}
-  loadAI();demoBtn=btn;btn.dataset.l=btn.dataset.l||btn.textContent;btn.textContent='Stop';
+  loadAI();if(window.Glimmer)window.Glimmer.reset(true);demoBtn=btn;btn.dataset.l=btn.dataset.l||btn.textContent;btn.textContent='Stop';
   const ws=txt.split(' ');let i=0;finalText='';
   demoTimer=setInterval(()=>{if(i>=ws.length){stopDemo();return}feedWord(ws[i]);finalText+=' '+ws[i];interim='';render();i++},380);
 }
@@ -1546,12 +1549,186 @@ document.getElementById('typed').addEventListener('submit',e=>{
   e.preventDefault();loadAI();const inp=document.getElementById('line');const v=inp.value.trim();if(!v)return;
   for(const w of v.split(/\s+/))feedWord(w);finalText+=' '+v;interim='';render();inp.value='';inp.blur();
 });
+// ======================================================================
+// Glimmer (from Lully v2): the blanket also follows the reader's VOICE and walks the child to sleep.
+//  - a soft glow that breathes with the reader's voice, in the current scene's own colors, with tiny ripples on syllables
+//  - special moments: the child's name, hugs, "once upon a time", "the end", laughs, color words, questions and answers, yawns
+//  - the Sleep Tide: brightness eases down through the stories, then a goodnight ritual (each "goodnight ..." puts a light to bed),
+//    then a slow fade to off. Everything goes through the normal Lully colors, LED map, brightness and white limit.
+const Glimmer=(function(){
+  const g={on:true,name:'',stories:2,quick:false};
+  try{Object.assign(g,JSON.parse(localStorage.getItem('lullyGlimmer')||'{}'))}catch(e){}
+  const save=()=>{try{localStorage.setItem('lullyGlimmer',JSON.stringify(g))}catch(e){}};
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,k)=>a+(b-a)*k,sm=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+  const hsh=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)},g2=(du,dv,s)=>Math.exp(-(du*du+dv*dv)/(s*s));
+  const U=new Float32Array(N),V=new Float32Array(N),R=new Float32Array(N);
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const i=y*COLS+x;U[i]=(x+.5)/COLS*2-1;V[i]=(y+.5)/ROWS*2-1;R[i]=Math.hypot(U[i],V[i])/Math.SQRT2}
+  const Q=()=>g.quick?.12:1;
+
+  // ---- voice (raw microphone level and pitch) ----
+  const Vo={env:0,fast:0,slow:0,floor:.003,avg:.02,active:false,loud:.5,wAcc:0,whisper:false,presence:0,lastOnset:0,onsets:[],activeFor:0,lastActive:0,inactiveSince:0,segStart:0,segOn:0,segWords:0,ph:[],risingAt:-1e9};
+  let gac=null,gsrc=null,an=null,tb=null,db=null,own=null;
+  function attach(ac,src){try{gac=ac;gsrc=src;an=ac.createAnalyser();an.fftSize=2048;tb=new Float32Array(an.fftSize);src.connect(an)}catch(e){an=null}}
+  async function ownMic(){if(!g.on||an)return;try{const ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.resume)ac.resume();
+    const st=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});own={ac,st};attach(ac,ac.createMediaStreamSource(st))}catch(e){}}
+  function detach(){try{an&&gsrc&&gsrc.disconnect(an)}catch(e){}an=null;gsrc=null;if(own){own.st.getTracks().forEach(t=>t.stop());own.ac.close().catch(()=>{});own=null}}
+  function pitch(b,sr){const n=b.length>>1;if(!db||db.length!==n)db=new Float32Array(n);for(let i=0;i<n;i++)db[i]=(b[2*i]+b[2*i+1])*.5;
+    const s2=sr/2,minL=Math.floor(s2/650),maxL=Math.min(n>>1,Math.floor(s2/75)),win=n-maxL;let best=0,bl=0;
+    for(let L=minL;L<=maxL;L+=1){let s=0,e1=0,e2=0;for(let i=0;i<win;i+=2){const a=db[i],c=db[i+L];s+=a*c;e1+=a*a;e2+=c*c}const c=s/Math.sqrt(e1*e2+1e-12);if(c>best){best=c;bl=L}}
+    return best<.6?0:s2/bl}
+  function voiceTick(dt,now){
+    let rms=0,act=false,voiced=false,p=0;
+    if(an){an.getFloatTimeDomainData(tb);let s=0;for(let i=0;i<tb.length;i++)s+=tb[i]*tb[i];rms=Math.sqrt(s/tb.length)}
+    Vo.fast+=(rms-Vo.fast)*Math.min(1,dt/.03);Vo.slow+=(rms-Vo.slow)*Math.min(1,dt/.15);Vo.env=Vo.fast;
+    if(rms<Vo.floor*1.3)Vo.floor=lerp(Vo.floor,Math.max(rms,1e-4),Math.min(1,dt/1.5));else if(!Vo.active)Vo.floor*=1+dt*.05;Vo.floor=clamp(Vo.floor,5e-5,.03);
+    const on=Math.max(Vo.floor*2.6,.0007),off=Math.max(Vo.floor*1.8,.0005);
+    act=an?(Vo.active?Vo.env>off:Vo.env>on):false;
+    if(act){p=pitch(tb,gac.sampleRate);voiced=p>0}
+    if(voiced){Vo.avg=lerp(Vo.avg,Vo.env,Math.min(1,dt/4));Vo.ph.push([now,p])}
+    while(Vo.ph.length&&now-Vo.ph[0][0]>1500)Vo.ph.shift();
+    Vo.loud=lerp(Vo.loud,act?clamp(.5+Math.log2((Vo.env+1e-6)/(Vo.avg+1e-6))/3,0,1):.3,Math.min(1,dt/.2));
+    Vo.wAcc=clamp(Vo.wAcc+(act&&!voiced?dt:-dt*2),0,.7);Vo.whisper=Vo.wAcc>.35;
+    if(act&&Vo.fast>Vo.slow*1.5&&Vo.fast>on&&now-Vo.lastOnset>130){Vo.lastOnset=now;Vo.segOn++;onset(now)}
+    if(act&&!Vo.active){Vo.segStart=now;Vo.segOn=0;Vo.segWords=0;if(Think.on&&now-Think.since>800){Think.on=false;trigger('sparkle',{force:true})}}
+    if(!act&&Vo.active){const dur=(now-Vo.segStart)/1000;Vo.inactiveSince=now;
+      const ph=Vo.ph;if(ph.length>8){const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]};if(med(ph.slice(-4).map(q=>q[1]))>med(ph.slice(0,ph.length>>1).map(q=>q[1]))*1.15)Vo.risingAt=now}Vo.ph=[];
+      if(dur>1.3&&dur<4&&Vo.segOn<=2&&Vo.segWords===0&&now-lastYawn>90000&&inStory()){lastYawn=now;yawn()}}
+    Vo.active=act;Vo.activeFor=act?Vo.activeFor+dt:0;if(act)Vo.lastActive=now;
+    Vo.presence=lerp(Vo.presence,act?1:0,Math.min(1,dt/(act?.12:1.2)));
+  }
+
+  // ---- the Sleep Tide ----
+  const T={phase:'asleep',t:0,from:1,levelT:1,level:1,warm:0,speed:1,done:0,session:0,yawnMul:1,spots:[],eyes:0};
+  const PH={asleep:'',dozing:'waiting for a story',wake:'waking up',story:'story time',winddown:'wind-down',goodnight:'goodnight',night:'night watch',done:'asleep (tap Start or a demo to wake)'};
+  const inStory=()=>['wake','story','winddown'].includes(T.phase),live=()=>!['asleep','done'].includes(T.phase);
+  function setPhase(p){T.from=T.levelT;T.phase=p;T.t=0;
+    if(p==='goodnight'){T.spots=[];for(let k=0;k<7;k++){const a=k*Math.PI*2/7+.3;T.spots.push({u:Math.cos(a)*.62,v:Math.sin(a)*.62,fade:0})}T.eyes=0;showHit('Glimmer → goodnight lights: say goodnight to each one')}
+    if(p==='night'){acc=null;Think.on=false}
+    if(p!=='asleep'&&p!=='dozing'&&p!=='wake')showHit('Glimmer → '+PH[p]);
+    label()}
+  function reset(soft){if(!g.on)return;if(soft&&live())return;T.session=performance.now();T.done=0;T.warm=0;T.yawnMul=1;T.level=T.levelT=1;T.spots=[];T.eyes=0;setPhase('dozing')}
+  function toWake(){if(T.phase==='dozing'){setPhase('wake');trigger('wake',{force:true})}}
+  let lastHeard=0,lastYawn=0;
+  function tideTick(dt,now){const q=Q(),quiet=(now-Math.max(Vo.lastActive,lastHeard))/1000;T.t+=dt;
+    switch(T.phase){
+      case 'dozing':T.levelT=1;if(Vo.activeFor>.6)toWake();break;
+      case 'wake':T.levelT=1;if(T.t>4)setPhase('story');break;
+      case 'story':T.levelT=1-.375*clamp(T.t/(900*q),0,1);if(T.t>900*q)setPhase('winddown');else if(quiet>Math.max(40,300*q))setPhase('night');break;
+      case 'winddown':T.levelT=lerp(T.from,.3,sm(0,1,T.t/(300*q)));if(quiet>Math.max(25,90*q))setPhase('night');break;
+      case 'goodnight':T.levelT=lerp(T.from,.18,clamp(T.t/(120*q),0,1));
+        if(T.eyes){if(now-T.eyes>4600)setPhase('night')}else if(T.t>Math.max(30,120*q)||quiet>Math.max(25,60*q)||T.spots.every(s=>s.fade))startEyes();break;
+      case 'night':T.levelT=T.from*(1-sm(0,1,T.t/(600*q)));if(T.t>600*q)setPhase('done');break;
+      case 'done':T.levelT=0;break;
+      default:T.levelT=1;
+    }
+    if(live()&&(now-T.session)/1000>3600&&!['night','done'].includes(T.phase))setPhase('night');   // never longer than an hour
+    const late=['winddown','goodnight','night'].includes(T.phase);
+    T.warm=lerp(T.warm,late?1:0,Math.min(1,dt/(g.quick?5:30)));
+    T.speed=lerp(T.speed,{winddown:.6,goodnight:.5,night:.4}[T.phase]||1,Math.min(1,dt/5));
+    T.level=lerp(T.level,T.levelT*T.yawnMul,Math.min(1,dt/1.2));
+  }
+  function startEyes(){T.eyes=performance.now();T.spots.forEach(s=>{if(!s.fade)s.fade=T.eyes})}
+  function yawn(){showHit('Glimmer yawns');if(T.phase==='story')setPhase('winddown');else if(T.phase==='winddown')T.yawnMul=Math.max(.6,T.yawnMul*.85)}
+
+  // ---- special moments (one at a time, a few seconds each) ----
+  const COLW={red:[1,.12,.06],orange:[1,.45,.06],yellow:[1,.85,.12],gold:[1,.7,.18],golden:[1,.7,.18],green:[.2,.9,.25],blue:[.12,.35,1],purple:[.6,.2,.9],violet:[.6,.2,.9],pink:[1,.35,.6],silver:[.85,.88,.95]};
+  const LOVE=new Set('love loved hug hugged hugs kiss kissed cuddle cuddled'.split(' ')),LAUGH=new Set('ha haha hahaha hehe hee'.split(' '));
+  const NAMEME=/^(glimmer|glimmers|lully|lolly|lulu|lullie|shimmer|dimmer)$/;
+  const DUR={bloom:3.2,love:3.5,name:3,wake:4,sunrise:6,sparkle:1.8,laugh:3};
+  const LBL={love:'a hug',name:'your name',wake:'once upon a time',sunrise:'the end',sparkle:'great answer',laugh:'giggles'};
+  let acc=null,ripples=[];const cool={},Think={on:false,since:0};
+  function trigger(kind,o={}){if(!g.on||!live()||T.phase==='night')return;const now=performance.now(),key=o.key||kind;
+    if(!o.force&&cool[key]&&now-cool[key]<(o.cool||20000))return;cool[key]=now;
+    acc={kind,born:now,dur:(DUR[kind]||3)*1000,col:o.col,seed:hsh(now*.0137)};showHit('Glimmer → '+(o.label||LBL[kind]||kind))}
+  function onset(now){if(!inStory())return;if(ripples.length&&now-ripples[ripples.length-1].born<500)return;ripples.push({born:now,speed:.35+.6*Vo.loud});if(ripples.length>6)ripples.shift()}
+  function accent(i,u,v,r,now,o){const a=acc;if(!a)return;const age=(now-a.born)/1000,p=age/(a.dur/1000);if(p>=1){acc=null;return}
+    const env=sm(0,.15,p)*(1-sm(.7,1,p)),sd=a.seed;let k=0,c=[1,.75,.4];
+    switch(a.kind){
+      case 'bloom':{const rad=.2+.7*sm(0,.45,p);k=.95*Math.exp(-(r*r)/(rad*rad)*1.5);c=a.col;break}
+      case 'sunrise':{const rad=.15+1.3*sm(0,.6,p);k=.85*Math.exp(-(r*r)/(rad*rad));c=[1,.74,.32];break}
+      case 'love':case 'name':case 'wake':{const rr=1.05-p*1.05,d=r-rr;k=.7*Math.exp(-(d*d)/.012)+(a.kind==='wake'?.35:.25)*sm(.6,1,p)*Math.exp(-r*r/.12);c=a.kind==='love'?[1,.4,.55]:[1,.76,.32];break}
+      case 'sparkle':{for(let j=0;j<12;j++){const x=(hsh(sd+j)-.5)*1.1,y=(hsh(sd+j+20)-.5)*1.1,t0=hsh(sd+j+40)*.6,e=Math.max(0,1-Math.abs(age-t0-.35)/.35);k+=.9*e*g2(u-x,v-y,.07)}c=[1,.9,.6];break}
+      case 'laugh':{for(let j=0;j<8;j++){const an_=hsh(sd+j)*6.283,d=p*(.4+hsh(sd+j+9)*.6);k+=.6*g2(u-Math.cos(an_)*d,v-Math.sin(an_)*d,.07+.05*p)}c=[1,.85,.7];break}
+    }
+    k*=env;o[0]+=c[0]*k;o[1]+=c[1]*k;o[2]+=c[2]*k}
+
+  // ---- words and sentences from the listener, demos and typing ----
+  function word(w){if(!g.on)return;lastHeard=performance.now();Vo.segWords++;
+    if(T.phase==='asleep')reset();if(T.phase==='dozing')toWake();if(!inStory())return;
+    if(g.name&&w===g.name){trigger('name');return}
+    if(COLW[w]){trigger('bloom',{col:COLW[w],key:'c:'+w,cool:12000,label:w});return}
+    if(LAUGH.has(w)){trigger('laugh',{cool:8000});return}
+    if(LOVE.has(w))trigger('love');
+    if(w==='yawn'||w==='yawned'||w==='yawning'){if(performance.now()-lastYawn>30000){lastYawn=performance.now();yawn()}}}
+  function sentence(t){if(!g.on)return;const now=performance.now(),s=' '+t.toLowerCase().replace(/good\s+night/g,'goodnight').replace(/[^a-z' ]+/g,' ').replace(/\s+/g,' ').trim()+' ',ws=s.trim().split(' ');lastHeard=now;
+    if(!live())return;
+    if(s.includes(' once upon a time ')){if(T.phase==='dozing')toWake();else if(inStory()){trigger('wake',{force:true});if(T.phase==='story'&&T.done>=g.stories-1)setPhase('winddown')}}
+    if(/ the end $/.test(s)&&inStory()){T.done++;trigger('sunrise',{force:true});
+      if(T.done>=g.stories)setTimeout(()=>{if(inStory())setPhase('goodnight')},2500);else if(T.phase==='story'&&T.done>=g.stories-1)setPhase('winddown')}
+    const gn=ws.filter(w=>w==='goodnight').length;
+    if(gn&&(T.phase==='winddown'||(T.phase==='story'&&T.done>=g.stories-1)))setPhase('goodnight');
+    if(gn&&T.phase==='goodnight'&&!T.eyes)for(let j=0;j<ws.length;j++)if(ws[j]==='goodnight'){
+      if(NAMEME.test(ws[j+1]||'')){startEyes();showHit('Glimmer → goodnight, Glimmer');break}
+      const sp=T.spots.find(x=>!x.fade);if(sp){sp.fade=now+j*600;showHit('Glimmer → goodnight '+(ws[j+1]||''))}}
+    const qs=/^ (what|why|how|where|who|which|can you|do you|did you|would you|will you|are you|is it|should) /.test(s);
+    if(inStory()&&ws.length>=3&&(qs||now-Vo.risingAt<2500)){Think.on=true;Think.since=now;showHit('Glimmer → thinking… (waiting for an answer)')}}
+
+  // ---- drawn on top of the scene, then the Sleep Tide sets the overall level ----
+  const o=[0,0,0];
+  function render(b,now,dt){
+    if(!g.on||T.phase==='asleep'){T.level=1;return}
+    voiceTick(dt,now);tideTick(dt,now);
+    const showV=['wake','story','winddown','goodnight'].includes(T.phase);
+    // the voice glow takes its color from the current scene (Lully's own palette), nudged warm
+    const s=[(cur.top[0]+cur.bot[0])/2,(cur.top[1]+cur.bot[1])/2,(cur.top[2]+cur.bot[2])/2],mx=Math.max(1,s[0],s[1],s[2]);
+    const vc=[lerp(s[0]/mx,1,.45),lerp(s[1]/mx,.78,.45),lerp(s[2]/mx,.55,.45)];
+    const gr=(Vo.whisper?.1:.2+.25*Vo.loud),ga=showV?Vo.presence*(Vo.whisper?.25:.35+.35*Vo.loud):0;
+    ripples=ripples.filter(p=>(now-p.born)/1000<2.4);
+    const A=200;
+    for(let i=0;i<N;i++){const u=U[i],v=V[i],r=R[i];o[0]=o[1]=o[2]=0;
+      if(ga>.01){const k=ga*Math.exp(-(r*r)/(gr*gr));o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
+      for(const p of ripples){const age=(now-p.born)/1000,d=r-age*p.speed;const k=.22*Math.exp(-(d*d)/.01)*(1-age/2.4);o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
+      accent(i,u,v,r,now,o);
+      if(T.phase==='goodnight'||T.phase==='night'){
+        for(const sp of T.spots){const f=sp.fade?1-sm(0,1500,now-sp.fade):1;if(f>0){const k=.55*f*g2(u-sp.u,v-sp.v,.13);o[0]+=k;o[1]+=.72*k;o[2]+=.35*k}}
+        if(T.eyes){const t=(now-T.eyes)/1000,open=(1-sm(.6,1.2,t)+sm(1.5,1.9,t)*(1-sm(2.6,3.4,t)))*(1-sm(3.6,4.4,t));if(open>0)for(const ex of[-.14,.14]){const k=.8*open*Math.exp(-((u-ex)*(u-ex))/.006-((v+.05)*(v+.05))/(.004+.01*open));o[0]+=k;o[1]+=.7*k;o[2]+=.2*k}}
+        else if(T.phase==='goodnight'){for(const ex of[-.14,.14]){const k=.6*g2(u-ex,v+.05,.08);o[0]+=k;o[1]+=.7*k;o[2]+=.2*k}}}
+      const j=i*3;b[j]+=o[0]*A;b[j+1]+=o[1]*A;b[j+2]+=o[2]*A;
+      // Sleep Tide: overall level, and warmer (less blue) as bedtime goes on
+      const L=T.level,w=T.warm;b[j]*=L;b[j+1]*=L*(1-.2*w);b[j+2]*=L*(1-.6*w)}
+    if(now-lastLbl>500)label(now);
+  }
+
+  // ---- settings ----
+  let lastLbl=0;
+  const grp=document.createElement('div');grp.className='grp';
+  grp.innerHTML='<h3>Glimmer: voice and bedtime</h3><div class="row"><button class="ghost chip" data-g="on"></button><button class="ghost chip" data-g="name"></button><button class="ghost chip" data-g="stories"></button><button class="ghost chip" data-g="quick"></button><button class="ghost chip" data-g="restart">Restart bedtime</button></div><div class="gnote" style="font-size:12.5px;opacity:.75;padding:6px 2px 0"></div>';
+  const st=document.getElementById('settings');st.insertBefore(grp,st.children[3]||null);
+  const note=grp.querySelector('.gnote');
+  function label(now){lastLbl=now||performance.now();
+    grp.querySelector('[data-g=on]').textContent='Glimmer: '+(g.on?'on':'off');
+    grp.querySelector('[data-g=name]').textContent='Child’s name: '+(g.name||'none');
+    grp.querySelector('[data-g=stories]').textContent='Stories tonight: '+g.stories;
+    grp.querySelector('[data-g=quick]').textContent='Bedtime pace: '+(g.quick?'quick demo':'normal');
+    note.textContent=!g.on?'Off: the blanket only follows the story words.':T.phase==='asleep'?'Starts when you tap Start listening or play a demo. The glow follows your voice; the blanket dims through the stories, then say goodnight to each light.':
+      'Now: '+PH[T.phase]+' · '+Math.round(T.level*100)+'% · stories finished: '+T.done+' of '+g.stories+(an?' · hearing your voice':' · voice glow needs the microphone')}
+  grp.addEventListener('click',e=>{e.stopPropagation();const a=e.target.dataset&&e.target.dataset.g;if(!a)return;
+    if(a==='on'){g.on=!g.on;if(!g.on){T.phase='asleep';T.level=1;acc=null}}
+    if(a==='name'){const v=prompt('Child’s first name (Glimmer lights up when it hears it):',g.name);if(v!==null)g.name=v.trim().toLowerCase().replace(/[^a-z]/g,'')}
+    if(a==='stories')g.stories=g.stories%3+1;
+    if(a==='quick')g.quick=!g.quick;
+    if(a==='restart'){T.phase='asleep';reset()}
+    save();label()});
+  label();
+  return{render,word,sentence,attach,ownMic,detach,reset,on:()=>g.on};
+})();
+window.Glimmer=Glimmer;
 }
 
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=45;let busy=0;
+(function(){const V=46;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
