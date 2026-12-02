@@ -47,7 +47,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v32 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v33 · 5 × 5 ft</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -373,7 +373,7 @@ requestAnimationFrame(frame);
 const DIFF=[{l:'Diffusion: plush',h:.15,sig:1.1},{l:'Diffusion: thin sheet',h:.6,sig:.6},{l:'Diffusion: perfect',h:0,sig:1.8}];let diffI=0;
 // LED spacing preview. Inches between LEDs; 0 = smooth (the picture as designed). The blanket strip gets "every Nth LED" (strip has 4 LEDs per inch).
 const SPACING=[{in:0,l:'LED spacing: smooth',strip:1},{in:-1,l:'LEDs: my blanket layout',strip:1},{in:1,l:'LED spacing: 1 inch',strip:4},{in:2,l:'LED spacing: 2 inches',strip:8},{in:3,l:'LED spacing: 3 inches',strip:12},{in:4,l:'LED spacing: 4 inches',strip:16}];
-let spI=0;try{spI=Math.min(SPACING.length-1,+localStorage.getItem('lullySpacing2')||0)}catch(e){}
+let spI=0;try{spI=Math.min(SPACING.length-1,+localStorage.getItem('lullySpacing3')||0)}catch(e){}
 const PXI=2,GR=BLANKET_IN*PXI,Gc=document.createElement('canvas');Gc.width=GR;Gc.height=GR;const gctx=Gc.getContext('2d'),gImg=gctx.createImageData(GR,GR),gF=new Float32Array(GR*GR*3);
 let kernCache=null;
 function spotLayer(buf,soft){
@@ -391,7 +391,7 @@ function spotLayer(buf,soft){
   const d=gImg.data;for(let p=0,o=0;p<GR*GR;p++,o+=3){d[p*4]=soft(gF[o]);d[p*4+1]=soft(gF[o+1]);d[p*4+2]=soft(gF[o+2]);d[p*4+3]=255}
   gctx.putImageData(gImg,0,0);return Gc;
 }
-function setSpacing(k){spI=k;try{localStorage.setItem('lullySpacing2',spI)}catch(e){}document.getElementById('spacing').textContent=SPACING[spI].l;if(typeof Blanket!=='undefined')Blanket.spacing(SPACING[spI].strip)}
+function setSpacing(k){spI=k;try{localStorage.setItem('lullySpacing3',spI)}catch(e){}document.getElementById('spacing').textContent=SPACING[spI].l;if(typeof Blanket!=='undefined')Blanket.spacing(SPACING[spI].strip)}
 document.getElementById('spacing').addEventListener('click',()=>{setSpacing((spI+1)%SPACING.length);showHit(SPACING[spI].l.replace('LED spacing: ','Spacing: '))});
 document.getElementById('spacing').textContent=SPACING[spI].l;
 document.getElementById('diff').addEventListener('click',e=>{diffI=(diffI+1)%DIFF.length;hot=DIFF[diffI].h;e.currentTarget.textContent=DIFF[diffI].l});
@@ -789,8 +789,8 @@ const Calib=(function(){
     if(a==='step')step=step===1?3:step===3?7:step===7?14:1;
     if(a==='undo')LedMap.unset(k);if(a==='clear'&&confirm('Remove all placed LEDs and start over?')){LedMap.clear();k=0}
     if(a==='pat')pattern=!pattern;if(a==='done')stop();upd()});
-  function start(){on=true;pattern=false;document.body.classList.add('calibrating');if(document.getElementById('settings').classList.contains('open'))document.getElementById('setbtn').click();upd()}
-  function stop(){on=false;pattern=false;document.body.classList.remove('calibrating')}
+  function start(){on=true;pattern=false;if(window.LullyBlanket)window.LullyBlanket.spacing(1);document.body.classList.add('calibrating');if(document.getElementById('settings').classList.contains('open'))document.getElementById('setbtn').click();upd()}
+  function stop(){on=false;pattern=false;document.body.classList.remove('calibrating');if(window.LullyBlanket&&typeof SPACING!=='undefined')window.LullyBlanket.spacing(SPACING[spI].strip)}
   // a tap on the blanket picture places LED k, then moves on
   function tap(e){if(!on||pattern)return false;const r=document.getElementById('cv').getBoundingClientRect(),x=(e.clientX-r.left-bx)/bw,y=(e.clientY-r.top-by)/bh;
     if(x<-.05||x>1.05||y<-.05||y>1.05)return true;LedMap.set(k,Math.max(0,Math.min(1,x)),Math.max(0,Math.min(1,y)));k=Math.min(LedMap.n()-1,k+step);upd();return true}
@@ -835,7 +835,7 @@ const Blanket=(function(){
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
-  return{send,on:()=>ok,spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};
+  const api={send,on:()=>ok,spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
 })();
 // ---- Cloud AI painter (optional): each finished sentence's TEXT (never audio) goes to a private relay.
 // Claude imagines the scene and writes a tiny light-painting program for the 16x20 grid; it runs sandboxed in a Web Worker.
