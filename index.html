@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v61 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v62 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -1895,7 +1895,7 @@ const Glimmer=(function(){
   const PH={asleep:'',dozing:'waiting for a story',wake:'waking up',story:'story time',winddown:'wind-down',goodnight:'goodnight',night:'night watch',done:'asleep (tap Start or a demo to wake)'};
   const inStory=()=>['wake','story','winddown'].includes(T.phase),live=()=>!['asleep','done'].includes(T.phase);
   function setPhase(p){T.from=T.levelT;T.phase=p;T.t=0;
-    if(p==='goodnight'){T.spots=[];for(let k=0;k<7;k++){const a=k*Math.PI*2/7+.3;T.spots.push({u:Math.cos(a)*.62,v:Math.sin(a)*.62,fade:0})}T.eyes=0;showHit('Glimmer → goodnight lights: say goodnight to each one')}
+    if(p==='goodnight'){T.spots=[];for(let k=0;k<7;k++){const a=k*Math.PI*2/7+.3+(Math.random()-.5)*.6,d=.45+Math.random()*.3;T.spots.push({u:Math.cos(a)*d,v:Math.sin(a)*d*.9,fade:0})}T.eyes=0;showHit('Glimmer → goodnight lights: say goodnight to each one')}
     if(p==='night'){acc=null;Think.on=false}
     if(p!=='asleep'&&p!=='dozing'&&p!=='wake')showHit('Glimmer → '+PH[p]);
     label()}
@@ -1932,14 +1932,15 @@ const Glimmer=(function(){
   let acc=null,ripples=[];const cool={},Think={on:false,since:0};
   function trigger(kind,o={}){if(!g.on||!live()||T.phase==='night')return;const now=performance.now(),key=o.key||kind;
     if(!o.force&&cool[key]&&now-cool[key]<(o.cool||20000))return;cool[key]=now;
-    acc={kind,born:now,dur:(DUR[kind]||3)*1000,col:o.col,seed:hsh(now*.0137)};showHit('Glimmer → '+(o.label||LBL[kind]||kind))}
-  function onset(now){if(!inStory())return;if(ripples.length&&now-ripples[ripples.length-1].born<500)return;ripples.push({born:now,speed:.35+.6*Vo.loud});if(ripples.length>6)ripples.shift()}
-  function accent(i,u,v,r,now,o){const a=acc;if(!a)return;const age=(now-a.born)/1000,p=age/(a.dur/1000);if(p>=1){acc=null;return}
+    const sd=hsh(now*.0137),an=sd*6.283,rd=.25+.35*hsh(now*.031);
+    acc={kind,born:now,dur:(DUR[kind]||3)*1000,col:o.col,seed:sd,ox:Math.cos(an)*rd,oy:Math.sin(an)*rd};showHit('Glimmer → '+(o.label||LBL[kind]||kind))}
+  function onset(now){if(!inStory())return;if(ripples.length&&now-ripples[ripples.length-1].born<500)return;ripples.push({born:now,speed:.35+.6*Vo.loud,x:vx0,y:vy0});if(ripples.length>6)ripples.shift()}
+  function accent(i,u,v,r,now,o){const a=acc;if(!a)return;u-=a.ox;v-=a.oy;r=Math.hypot(u,v)/Math.SQRT2;const age=(now-a.born)/1000,p=age/(a.dur/1000);if(p>=1){acc=null;return}
     const env=sm(0,.15,p)*(1-sm(.7,1,p)),sd=a.seed;let k=0,c=[1,.75,.4];
     switch(a.kind){
       case 'bloom':{const rad=.2+.7*sm(0,.45,p);k=.95*Math.exp(-(r*r)/(rad*rad)*1.5);c=a.col;break}
       case 'sunrise':{const rad=.15+1.3*sm(0,.6,p);k=.85*Math.exp(-(r*r)/(rad*rad));c=[1,.74,.32];break}
-      case 'love':case 'name':case 'wake':{const rr=1.05-p*1.05,d=r-rr;k=.7*Math.exp(-(d*d)/.012)+(a.kind==='wake'?.35:.25)*sm(.6,1,p)*Math.exp(-r*r/.12);c=a.kind==='love'?[1,.4,.55]:[1,.76,.32];break}
+      case 'love':case 'name':case 'wake':{const rad=.12+.4*sm(0,.5,p);k=.75*Math.exp(-(r*r)/(rad*rad)*1.4);c=a.kind==='love'?[1,.4,.55]:[1,.76,.32];break}   // a soft warm glow that swells and fades
       case 'sparkle':{for(let j=0;j<12;j++){const x=(hsh(sd+j)-.5)*1.1,y=(hsh(sd+j+20)-.5)*1.1,t0=hsh(sd+j+40)*.6,e=Math.max(0,1-Math.abs(age-t0-.35)/.35);k+=.9*e*g2(u-x,v-y,.07)}c=[1,.9,.6];break}
       case 'laugh':{for(let j=0;j<8;j++){const an_=hsh(sd+j)*6.283,d=p*(.4+hsh(sd+j+9)*.6);k+=.6*g2(u-Math.cos(an_)*d,v-Math.sin(an_)*d,.07+.05*p)}c=[1,.85,.7];break}
     }
@@ -1968,7 +1969,8 @@ const Glimmer=(function(){
 
   // ---- drawn on top of the scene, then the Sleep Tide sets the overall level ----
   const o=[0,0,0];
-  function render(b,now,dt){
+  let vx0=0,vy0=0;   // where the voice glow is right now: it wanders slowly around the blanket
+  function render(b,now,dt){vx0=.38*Math.sin(now*.00011)+.14*Math.sin(now*.00031+1);vy0=.32*Math.cos(now*.00009+2)+.14*Math.sin(now*.00027);
     if(!g.on||T.phase==='asleep'){T.level=1;return}
     voiceTick(dt,now);tideTick(dt,now);
     const showV=['wake','story','winddown','goodnight'].includes(T.phase);
@@ -1979,8 +1981,9 @@ const Glimmer=(function(){
     ripples=ripples.filter(p=>(now-p.born)/1000<2.4);
     const A=200;
     for(let i=0;i<N;i++){const u=U[i],v=V[i],r=R[i];o[0]=o[1]=o[2]=0;
-      if(ga>.01){const k=ga*Math.exp(-(r*r)/(gr*gr));o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
-      for(const p of ripples){const age=(now-p.born)/1000,d=r-age*p.speed;const k=.22*Math.exp(-(d*d)/.01)*(1-age/2.4);o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
+      const gu=u-vx0,gv=v-vy0,rv=Math.hypot(gu,gv)/Math.SQRT2;
+      if(ga>.01){const k=ga*Math.exp(-(rv*rv)/(gr*gr));o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
+      for(const p of ripples){const age=(now-p.born)/1000,d=Math.hypot(u-p.x,v-p.y)/Math.SQRT2-age*p.speed;const k=.22*Math.exp(-(d*d)/.01)*(1-age/2.4);o[0]+=vc[0]*k;o[1]+=vc[1]*k;o[2]+=vc[2]*k}
       accent(i,u,v,r,now,o);
       if(T.phase==='goodnight'||T.phase==='night'){
         for(const sp of T.spots){const f=sp.fade?1-sm(0,1500,now-sp.fade):1;if(f>0){const k=.55*f*g2(u-sp.u,v-sp.v,.13);o[0]+=k;o[1]+=.72*k;o[2]+=.35*k}}
@@ -2021,7 +2024,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=61;let busy=0;
+(function(){const V=62;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
