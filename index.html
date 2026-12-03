@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06060a">
-<title>Lully Blanket Preview</title>
+<title>Lully 2.0</title>
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#06060a;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v55 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v56 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -94,6 +94,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="pacebtn" class="ghost chip">Pace: relaxed</button>
       <button id="fxmode" class="ghost chip" style="display:none">Effects: off</button>
     </div></div>
+     <div class="grp"><h3>Version</h3><div style="font-size:13px;opacity:.8;padding:4px 2px 8px">Lully 2.0: the blanket draws flicker, twinkle, rain, snow, sparkles and lightning itself (needs blanket firmware 2.0). <a href="v1/" style="color:#ffcf8a">Open Lully 1 (classic)</a></div></div>
   </div>
   <div class="row"><form id="typed"><input id="line" placeholder="Or type a line" autocomplete="off"><button class="ghost">Go</button></form></div>
 </div>
@@ -202,7 +203,8 @@ cv.addEventListener('contextlost',()=>setTimeout(freshCanvas,50));
 const A=document.createElement('canvas');A.width=COLS;A.height=ROWS;const actx=A.getContext('2d');const aImg=actx.createImageData(COLS,ROWS);
 const S=4,Bc=document.createElement('canvas');Bc.width=COLS*S;Bc.height=ROWS*S;const bctx=Bc.getContext('2d');const bImg=bctx.createImageData(COLS*S,ROWS*S);
 const Mc=document.createElement('canvas');Mc.width=COLS*8;Mc.height=ROWS*8;const mctx=Mc.getContext('2d');
-let powerOff=false;
+let powerOff=false,offload=false;
+const ambient={flick:0,twinkle:0,rain:0,snow:0,flies:0,sparkle:0,twC:[255,250,220],rainC:[170,200,255]};
 let drama=1;const dEma=new Float32Array(400*3);try{const d=localStorage.getItem('lullyDrama');if(d!==null)drama=+d}catch(e){}
 let masterB=1,W=0,H=0,dpr=1,bx=0,by=0,bw=0,bh=0,fabric=null;
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
@@ -271,10 +273,11 @@ const blobs=Array.from({length:5},()=>({x:Math.random()*COLS,y:Math.random()*ROW
 function moveBlobs(now,dt){const mo=target.mo,tempo=target.tempo?target.tempo:mo==='flicker'?2.2:mo==='waves'?1.4:mo==='caustic'?1.3:mo==='still'?.6:1;for(const b of blobs){
   if(now>b.next){b.tx=-1+Math.random()*(COLS+1);b.ty=-1+Math.random()*(ROWS+1);b.tmix=Math.random();b.ta=.35+.65*Math.random();b.tr=3+Math.random()*3.5;b.next=now+(8000+Math.random()*10000)/tempo}
   const e=Math.min(1,dt*tempo/7);b.x+=(b.tx-b.x)*e;b.y+=(b.ty-b.y)*e;b.mix+=(b.tmix-b.mix)*e;b.a+=(b.ta-b.a)*Math.min(1,dt/5);b.r+=(b.tr-b.r)*e}}
-function ripple(x,y,col,speed,width,life){ripples.push({x,y,col,speed,w:width,life,r:0})}
-function burst(n){for(let i=0;i<n;i++)spark[(Math.random()*N)|0]=1}
-function flash(col,a){flashC=col;flashA=Math.max(flashA,a)}
+function ripple(x,y,col,speed,width,life){if(offload){Blanket.event(3,x/COLS,y/ROWS,col,Math.min(1,life),Math.min(2.5,speed*.035),Math.min(5,.6+speed*.02));if(typeof EspSim!=='undefined')EspSim.event(3,x/COLS,y/ROWS,col,Math.min(1,life),Math.min(2.5,speed*.035),Math.min(5,.6+speed*.02));return}ripples.push({x,y,col,speed,w:width,life,r:0})}
+function burst(n){if(offload){Blanket.event(4,0,0,[255,255,255],1,0,0,n);EspSim.event(4,0,0,[255,255,255],1,0,0,n);return}for(let i=0;i<n;i++)spark[(Math.random()*N)|0]=1}
+function flash(col,a){if(offload){Blanket.event(1,0,0,col,Math.min(1,a),0,.18);EspSim.event(1,0,0,col,Math.min(1,a),0,.18);return}flashC=col;flashA=Math.max(flashA,a)}
 function lightning(strength){
+  if(offload){const x=Math.random();Blanket.event(2,x,0,[230,236,255],Math.min(1,strength));EspSim.event(2,x,0,[230,236,255],Math.min(1,strength));return}
   flash([230,236,255],.55*strength);let i=(Math.random()*COLS)|0;bolt=[];
   for(let j=0;j<ROWS;j++){bolt.push(j*COLS+i);if(Math.random()<.5)i=Math.max(0,Math.min(COLS-1,i+(Math.random()<.5?-1:1)))}
   bolt.life=strength;ripple(bolt[0]%COLS,0,[220,230,255],38,5,strength*.8);
@@ -319,7 +322,7 @@ function frameBody(now){
   for(let j=0;j<ROWS;j++){const fy=j/(ROWS-1);
     for(let i=0;i<COLS;i++){const k=j*COLS+i;
       let mm=cur.b*M*(1+(.02+.04*idle)*Math.sin(t*.9+ph[k]*3)*Math.sin(t*.37+ph[k]));
-      if(amt.flick>.01){fl[k]+=(Math.random()-fl[k])*(drama?.6:.35);mm*=1-amt.flick*((drama?.85:.45)*fl[k]-.08*(1-fy))}
+      if(amt.flick>.01&&!offload){fl[k]+=(Math.random()-fl[k])*(drama?.6:.35);mm*=1-amt.flick*((drama?.85:.45)*fl[k]-.08*(1-fy))}
       const gy=.5;
       let r=cur.top[0]+(cur.bot[0]-cur.top[0])*gy,g=cur.top[1]+(cur.bot[1]-cur.top[1])*gy,b=cur.top[2]+(cur.bot[2]-cur.top[2])*gy;
       let wsum=0,tr=0,tg=0,tb=0;
@@ -331,25 +334,25 @@ function frameBody(now){
       if(amt.waves>.01)add(k,[170,225,255],amt.waves*.5*Math.max(0,Math.sin(j*.7-t*1.6+Math.sin(i*.4+t*.5)*1.2)));
       if(amt.drift>.01)add(k,driftC,amt.drift*(drama?.45:.18)*Math.max(0,Math.sin(j*.3-t*.25+Math.sin(i*.2+t*.12)*1.4)));
       if(amt.caustic>.01){const c=Math.max(0,Math.sin(i*.9+t*1.3+Math.sin(j*.7-t))*Math.sin(j*.8-t*1.1+Math.sin(i*.6+t*.7)));add(k,[150,230,255],amt.caustic*.45*c*c)}
-      if(amt.stars>.01&&isStar[k])add(k,cur.starC,drama?amt.stars*(.03+1.1*Math.pow(Math.max(0,Math.sin(t*1.3+ph[k]*7)),4)):amt.stars*(.15+.45*Math.max(0,Math.sin(t*.55+ph[k]))));
+      if(amt.stars>.01&&isStar[k]&&!offload)add(k,cur.starC,drama?amt.stars*(.03+1.1*Math.pow(Math.max(0,Math.sin(t*1.3+ph[k]*7)),4)):amt.stars*(.15+.45*Math.max(0,Math.sin(t*.55+ph[k]))));
       if(L.wind>.01&&!indoor)add(k,[235,240,255],L.wind*.22*Math.max(0,Math.sin(i*.7-t*5+j*.25))**3);
       if(L.aurora>.01){const c=Math.exp(-((j-(5+3*Math.sin(i*.35+t*.5)))**2)/6),hue=.5+.5*Math.sin(i*.25+t*.3);add(k,mix([60,255,160],[170,90,255],hue),L.aurora*.9*c)}
       if(L.rainbow>.01){const d=Math.hypot(i-COLS/2+.5,j-ROWS*1.15)-ROWS*.78;if(d>-2.5&&d<2.5)add(k,hsv((d+2.5)/6),L.rainbow*.55*(1-Math.abs(d)/2.5))}
-      if(spark[k]>.01){add(k,[255,215,255],spark[k]);spark[k]*=Math.exp(-dt/0.45)}
+      if(spark[k]>.01&&!offload){add(k,[255,215,255],spark[k]);spark[k]*=Math.exp(-dt/0.45)}
       for(const p of ripples){const d=Math.hypot(i-p.x,j-p.y)-p.r,a=p.life*Math.exp(-(d*d)/p.w);if(a>.003)add(k,p.col,a)}
-      if(flashA>.003)add(k,flashC,flashA);
+      if(flashA>.003&&!offload)add(k,flashC,flashA);
     }}
   // particles
   const nf=Math.round(fallP.length*amt.fall*2);
   for(const f of fallP){f.y+=f.v*cur.fallV*dt;if(f.y>ROWS+1){f.y=-1;f.x=Math.random()*COLS}if(f.i<nf)dot(f.x+.6*Math.sin(t+f.p),f.y,cur.fallC,.6,.5)}
-  const ns=indoor?0:Math.round(14*L.snowfall);
+  const ns=indoor||offload?0:Math.round(14*L.snowfall);
   for(const f of snowP){f.y+=f.v*dt*.4;if(f.y>ROWS+1){f.y=-1;f.x=Math.random()*COLS}if(f.i<ns)dot(f.x+1.1*Math.sin(t*.5+f.p),f.y,[235,242,255],.4*Math.min(1,(f.y+1)/3),.8)}
-  const nr=indoor?0:Math.round(18*Math.max(L.rain,L.storm));
+  const nr=indoor||offload?0:Math.round(18*Math.max(L.rain,L.storm));
   for(const d of rainP){d.y+=d.v*dt*.75;if(d.y>ROWS+2){d.y=-2;d.x=Math.random()*COLS}if(d.i<nr){const ci=Math.round(d.x);
     for(let s=0;s<2;s++){const cj=Math.round(d.y)-s;if(ci>=0&&ci<COLS&&cj>=0&&cj<ROWS)add(cj*COLS+ci,[170,200,255],(drama?.6:.26)*(1-s*.45))}}}
-  if(L.fireflies>.01)for(const f of flyP){const x=f.x+1.5*Math.sin(t*.4+f.p),y=f.y+1.2*Math.sin(t*.33+f.p*2);
+  if(L.fireflies>.01&&!offload)for(const f of flyP){const x=f.x+1.5*Math.sin(t*.4+f.p),y=f.y+1.2*Math.sin(t*.33+f.p*2);
     dot((x+COLS)%COLS,(y+ROWS)%ROWS,[215,255,70],L.fireflies*1.4*Math.max(0,Math.sin(t*1.3+f.p*3))**2,.6)}
-  if(bolt.length&&bolt.life>.02){for(const k of bolt)add(k,[255,255,255],bolt.life);bolt.life*=Math.exp(-dt/0.12)}
+  if(bolt.length&&bolt.life>.02&&!offload){for(const k of bolt)add(k,[255,255,255],bolt.life);bolt.life*=Math.exp(-dt/0.12)}
   objFrame(dt,t,now);
   fxFrame(dt,t,now);
   ripples=ripples.filter(p=>{p.r+=p.speed*dt;p.life*=Math.exp(-dt/0.7);return p.life>.02&&p.r<40});
@@ -361,10 +364,22 @@ function frameBody(now){
     for(let q=0;q<N*3;q++){const v=buf[q];dEma[q]+=(v-dEma[q])*ke;let d=(v-dEma[q])*1.5;d=d>140?140:d<-140?-140:d;const w=v+d;buf[q]=w<0?0:w;if(buf[q]>M)M=buf[q]}
     for(let q=0;q<N*3;q++)buf[q]=M*Math.pow(buf[q]/M,1.3)}
   if(window.Glimmer)window.Glimmer.render(buf,now,dt);
+  if(offload){   // what the blanket should animate by itself right now
+    const ms=Mood.on()?Mood.state():null,mm=ms&&ms.motif;
+    const twC=mm==='star'?[255,245,215]:cur.starC||[255,250,220];
+    ambient.flick=Math.max(amt.flick*(drama?.85:.45),mm==='ember'?(drama?.8:.4):0);
+    ambient.twinkle=Math.max(amt.stars,mm==='star'?1:0);ambient.twC=twC;
+    ambient.rain=indoor?0:Math.max(L.rain,L.storm,mm==='drop'?1:0);ambient.rainC=[170,200,255];
+    ambient.snow=indoor?0:L.snowfall;ambient.flies=L.fireflies;ambient.sparkle=Math.max(amt.sparkle,L.magic);
+    for(const o of objs){if(o.dying||!OFFOBJ.test(o.name))continue;const nm=o.name.toLowerCase(),a=Math.min(1,o.a);
+      if(/rain|drizzle|downpour/.test(nm))ambient.rain=Math.max(ambient.rain,a);else if(/snow|flake|ice/.test(nm))ambient.snow=Math.max(ambient.snow,a);
+      else if(/fire/.test(nm))ambient.flies=Math.max(ambient.flies,a);else if(/spark|glitter/.test(nm))ambient.sparkle=Math.max(ambient.sparkle,.6*a);else{ambient.twinkle=Math.max(ambient.twinkle,a);if(o.c)ambient.twC=o.c}}
+    if(powerOff){for(const x of ['flick','twinkle','rain','snow','flies','sparkle'])ambient[x]=0}}
   if(powerOff)buf.fill(0);   // the power button: blanket (and preview) dark
   if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
   if(typeof Blanket!=='undefined')Blanket.send(buf,now);
+  if(offload&&typeof EspSim!=='undefined'&&!powerOff)EspSim.apply(buf,now,dt);   // the preview shows what the blanket adds by itself
   // draw
   const ad=aImg.data,bd=bImg.data,BW=COLS*S;let sr=0,sg=0,sb=0;
   const soft=v=>v<=0?0:v<190?v:190+65*(1-Math.exp(-(v-190)/65));
@@ -743,13 +758,13 @@ const Mood=(function(){
     const sp=cur.speed,P=cur.pal;
     for(const b of blobs){b.x=(b.x+b.vx*sp*dt+COLS)%COLS;b.y=(b.y+b.vy*sp*dt+ROWS)%ROWS}
     // motifs: a few large ones, spaced apart, fading in and out slowly
-    const M=MOTIF[motif];if(M){const alive=items.filter(o=>o.kind===motif&&T-o.born<o.life-2).length;if(alive<M.n&&Math.random()<dt*(M.rate||.9))spawn()}
+    const M=offload&&motif==='drop'?null:MOTIF[motif];if(M){const alive=items.filter(o=>o.kind===motif&&T-o.born<o.life-2).length;if(alive<M.n&&Math.random()<dt*(M.rate||.9))spawn()}
     for(let i=items.length-1;i>=0;i--){const o=items[i],m=MOTIF[o.kind],age=T-o.born;if(age>o.life){items.splice(i,1);continue}
       const cd=Math.cos(dir),sd=Math.sin(dir);o.x=(o.x+(m.v[0]*cd-m.v[1]*sd)*sp*dt+Math.sin(T*.6+o.ph)*m.sway*dt+COLS)%COLS;
       o.y=(o.y+(m.v[0]*sd+m.v[1]*cd)*sp*dt+ROWS)%ROWS;o.rot+=m.spin*dt*Math.sin(T*.3+o.ph)}
     const motifDim=items.length?(drama?.42:.72):1;
     // a fire motif makes the whole blanket flicker like firelight
-    let fireK=1;if(drama&&motif==='ember'){fq=fq*.55+Math.random()*.45;fireK=.45+.75*fq}let k3=0;
+    let fireK=1;if(drama&&motif==='ember'&&!offload){fq=fq*.55+Math.random()*.45;fireK=.45+.75*fq}let k3=0;
     for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++,k3+=3){
       const u=tnoise(x*.17,y*.17,T*.035*sp),v=(drama?.3:.66)+(drama?.7:.34)*tnoise(x*.23+7,y*.23,T*.05*sp+9);
       const q=Math.max(0,Math.min(.999,u*1.25-.12))*3,i0=Math.floor(q),f=sm(q-i0),c=lc(P[i0],P[Math.min(3,i0+1)],f);
@@ -760,7 +775,7 @@ const Mood=(function(){
       for(const o of items){const m=MOTIF[o.kind];let dx=x-o.x,dy=y-o.y;dx-=COLS*Math.round(dx/COLS);dy-=ROWS*Math.round(dy/ROWS);
         if(dx*dx+dy*dy>o.s*o.s*6)continue;const cr=Math.cos(o.rot),sr=Math.sin(o.rot),ax=(dx*cr+dy*sr)/(o.s*m.stretch*.75),ay=(-dx*sr+dy*cr)/(o.s*.75);
         const age=T-o.born;const fd=m.fade||2.5;let a=Math.min(1,age/fd,(o.life-age)/fd);a=a<0?0:sm(a);
-        if(m.flicker)a*=drama?.1+.9*Math.max(0,.5+.5*Math.sin(T*14+o.ph*5)*Math.sin(T*8.3+o.ph)+.35*(Math.random()-.5)):.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle){const tw=.5+.5*Math.sin(T*(drama?2.6:1.2)*(1+o.ph%1.5)+o.ph*3);a*=drama?.03+.97*tw**4:.12+.88*tw*tw}if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
+        if(offload&&(m.flicker||m.twinkle)){a*=m.twinkle?.35:1}else{if(m.flicker)a*=drama?.1+.9*Math.max(0,.5+.5*Math.sin(T*14+o.ph*5)*Math.sin(T*8.3+o.ph)+.35*(Math.random()-.5)):.7+.3*Math.sin(T*9+o.ph*5)*Math.sin(T*5.3+o.ph);if(m.twinkle){const tw=.5+.5*Math.sin(T*(drama?2.6:1.2)*(1+o.ph%1.5)+o.ph*3);a*=drama?.03+.97*tw**4:.12+.88*tw*tw}}if(m.blink)a*=Math.max(0,Math.sin(T*.9+o.ph*2))**2;
         const w=Math.exp(-(ax*ax+ay*ay))*a*.95;r+=(o.c[0]*mb-r)*w;g+=(o.c[1]*mb-g)*w;b+=(o.c[2]*mb-b)*w}
       buf[k3]=r;buf[k3+1]=g;buf[k3+2]=b}
   }
@@ -839,6 +854,42 @@ const Calib=(function(){
   return{start,stop,tap,rawFrame,overrideBuf,draw,on:()=>on&&!pattern,active:()=>on};
 })();
 window.LullyCalib=Calib;
+
+// ---- EspSim: the same animations the Lully 2.0 blanket draws by itself, drawn on the on-screen preview so it matches ----
+const EspSim=(function(){
+  const X=new Float32Array(N),Y=new Float32Array(N),fn=new Float32Array(N),fnT=new Float32Array(N),spk=new Float32Array(N);
+  for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const k=j*COLS+i;X[k]=(i+.5)/COLS;Y[k]=(j+.5)/ROWS}
+  const h01=n=>{n=(n<<13)^n;return((Math.imul(n,Math.imul(Math.imul(n,n),15731)+789221)+1376312589)&0x7fffffff)/2147483647};
+  const mk=(n,v0,v1)=>Array.from({length:n},()=>({x:Math.random(),y:Math.random(),v:v0+v1*Math.random()}));
+  const drops=mk(24,.7,.5),flakes=mk(16,.06,.06),flies=mk(8,0,6.28);
+  let fS=.5,fST=.5,nextS=0,flashA=0,flashTau=.18,flashC=[0,0,0],bolt={x0:0,life:0,seed:0};const bursts=[];
+  function add(k,c,a){buf[k*3]+=c[0]*a;buf[k*3+1]+=c[1]*a;buf[k*3+2]+=c[2]*a}
+  function event(type,x,y,col,a,size,dur,count){
+    if(type===1){flashC=col.slice();flashA=Math.max(flashA,a);flashTau=Math.max(.05,dur||.18)}
+    else if(type===2){bolt={x0:x,life:a,seed:(Math.random()*255)|0};flashC=[230,230,230];flashA=Math.max(flashA,a*.5);flashTau=.2}
+    else if(type===3){if(bursts.length<6)bursts.push({x,y,r:Math.max(.05,size||.3),dur:Math.max(.2,dur||1),age:0,c:col.map(v=>v*a)})}
+    else if(type===4){for(let i=0;i<(count||1);i++)spk[(Math.random()*N)|0]=1}}
+  function apply(b,now,dt){const A=ambient,T=now/1000;
+    if(A.flick>.01){if(now>nextS){fST=Math.random();nextS=now+50+Math.random()*110}fS+=(fST-fS)*Math.min(1,dt*18);
+      for(let i=0;i<N;i++){if(Math.random()<dt*9)fnT[i]=Math.random();fn[i]+=(fnT[i]-fn[i])*Math.min(1,dt*22);const m=1-A.flick*(.55*fn[i]+.45*fS);b[i*3]*=m;b[i*3+1]*=m*m;b[i*3+2]*=m*m}}
+    if(A.twinkle>.01)for(let i=0;i<N;i++){if(h01(i*7+3)>.17)continue;const sn=Math.sin(T*(1.1+1.6*h01(i+99))+h01(i)*6.28);let a=sn>0?sn**4:0;if(h01(i*13+((T*2)|0))>.985)a=1;add(i,A.twC,A.twinkle*(.04+1.1*a))}
+    const nr=Math.floor(24*A.rain),ns=Math.floor(16*A.snow),nf=Math.floor(8*A.flies+.5);
+    for(const d of drops){d.y+=d.v*dt;if(d.y>1.1){d.y=-.1;d.x=Math.random()}}
+    for(const d of flakes){d.y+=d.v*dt;if(d.y>1.1){d.y=-.1;d.x=Math.random()}}
+    for(const d of flies){d.v+=(Math.random()-.5)*dt*3;d.x=(d.x+Math.cos(d.v)*.05*dt+1)%1;d.y=(d.y+Math.sin(d.v)*.05*dt+1)%1}
+    if(nr||ns||nf)for(let i=0;i<N;i++){
+      for(let k=0;k<nr;k++){const dx=(X[i]-drops[k].x)/.03,dy=(Y[i]-drops[k].y)/.07,q=dx*dx+dy*dy;if(q<4)add(i,A.rainC,.9*Math.exp(-q))}
+      for(let k=0;k<ns;k++){const sx=flakes[k].x+.03*Math.sin(T*.6+k),dx=(X[i]-sx)/.045,dy=(Y[i]-flakes[k].y)/.045,q=dx*dx+dy*dy;if(q<4)add(i,[235,242,255],.6*Math.exp(-q))}
+      for(let k=0;k<nf;k++){const bb=Math.sin(T*1.3+k*2.1);if(bb<=0)continue;const dx=(X[i]-flies[k].x)/.04,dy=(Y[i]-flies[k].y)/.04,q=dx*dx+dy*dy;if(q<4)add(i,[215,255,70],1.3*bb*bb*Math.exp(-q))}}
+    if(A.sparkle>.01&&Math.random()<dt*6*A.sparkle)spk[(Math.random()*N)|0]=1;
+    if(bolt.life>.02){for(let i=0;i<N;i++){const y=Y[i],bx=bolt.x0+.08*Math.sin(y*9+bolt.seed)+.05*Math.sin(y*23+bolt.seed*3),d=Math.abs(X[i]-bx);if(d<.05)add(i,[255,255,255],bolt.life*(1-d/.05))}
+      bolt.life*=Math.exp(-dt/.12);if(bolt.life<.25&&bolt.life>.2&&(bolt.seed&1)){bolt.life=.8;bolt.seed>>=1}}
+    for(let i=0;i<N;i++)if(spk[i]>.01){add(i,[255,225,255],spk[i]);spk[i]*=Math.exp(-dt/.35)}
+    for(let n=bursts.length-1;n>=0;n--){const q=bursts[n];q.age+=dt;const p=q.age/q.dur;if(p>=1){bursts.splice(n,1);continue}const rr=q.r*Math.sqrt(p),fade=1-p;
+      for(let i=0;i<N;i++){const d2=(X[i]-q.x)**2+(Y[i]-q.y)**2,d=Math.sqrt(d2)-rr,a=fade*Math.exp(-d*d/.004)+(p<.15?(1-p/.15)*Math.exp(-d2/.006):0);if(a>.01)add(i,q.c,a)}}
+    if(flashA>.003){for(let i=0;i<N;i++)add(i,flashC,flashA);flashA*=Math.exp(-dt/flashTau)}}
+  return{apply,event};
+})();
 const Blanket=(function(){
   const btn=document.getElementById('blanket');let client=null,code='',topic='',lastSend=0,ok=false;
   try{code=localStorage.getItem('lullyBlanket')||''}catch(e){}
@@ -853,8 +904,10 @@ const Blanket=(function(){
     client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'lully-app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:2000,connectTimeout:8000});
     client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
-    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/status')){const on=String(m)==='online';label(on?'Blanket: '+code+' ✓ online':'Blanket: '+code+' · blanket offline')}});
-    client.on('close',()=>{ok=false;label('Blanket: reconnecting…')});
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
+      fwv=on?v:0;const was=offload;offload=on&&v>=2;if(offload&&!was){mapSig='';lastAm='';lastSp=0}
+      label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · Lully '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
+    client.on('close',()=>{ok=false;offload=false;label('Blanket: reconnecting…')});
     client.on('error',()=>{ok=false;label('Blanket: relay error')});
   }
   btn.addEventListener('click',()=>{
@@ -863,7 +916,7 @@ const Blanket=(function(){
     const c=prompt('Pairing code from the ESP32 setup page:',code||'lully-');if(!c)return;code=c.trim();try{localStorage.setItem('lullyBlanket',code)}catch(e){}connect();
   });
   if(code)connect();
-  const CAP=350;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
+  const CAP=350;let fwv=0,mapSig='',lastAm='',lastAmAt=0;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
   // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
   function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
   setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000};echoN=0;foreignN=0},1000);
@@ -871,6 +924,13 @@ const Blanket=(function(){
     if(!ok||now-lastSend<100)return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
     if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]))}catch(e){}}
+    if(offload&&!document.hidden){
+      // Lully 2.0 blanket: where every LED sits (once, and again after calibration), the white limit, and what to animate
+      const sig=n+':'+JSON.stringify(LedMap.anchors());
+      if(sig!==mapSig&&n===200){const mp=new Uint8Array(2+n*2);mp[0]=77;mp[1]=80;for(let i=0;i<n;i++){const p=LedMap.pos(i);mp[2+i*2]=Math.round(Math.max(0,Math.min(1,p[0]))*255);mp[3+i*2]=Math.round(Math.max(0,Math.min(1,p[1]))*255)}
+        try{client.publish(topic,mp);client.publish(topic,new Uint8Array([87,67,Math.round(CAP/3)]));mapSig=sig}catch(e){}}
+      const A=ambient,q=v=>Math.round(Math.round(Math.max(0,Math.min(1,v))*20)/20*255),am=new Uint8Array([65,77,q(A.flick),q(A.twinkle),q(A.rain),q(A.snow),q(A.flies),q(A.sparkle),A.twC[0]|0,A.twC[1]|0,A.twC[2]|0,A.rainC[0]|0,A.rainC[1]|0,A.rainC[2]|0,0,0,0,0]);
+      const ak=am.join(',');if(ak!==lastAm||now-lastAmAt>1500){lastAm=ak;lastAmAt=now;try{client.publish(topic,am)}catch(e){}}}
     if(out.length!==2+n*3)out=new Uint8Array(2+n*3);
     if(Calib.on()){Calib.rawFrame(out);out[0]=82;out[1]=87}   // same message type as normal scenes (proven to work)
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
@@ -883,7 +943,11 @@ const Blanket=(function(){
     sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
-  const api={send,on:()=>ok,power(on){if(ok)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
+  function event(type,x,y,col,a,size,dur,count){if(!ok||!offload||document.hidden)return;
+    const c=v=>Math.max(0,Math.min(255,Math.round(v)));
+    const e=new Uint8Array([69,86,type,c(x*255),c(y*255),c(col[0]),c(col[1]),c(col[2]),c(a*255),type===4?c(count||1):c((size||0)*100),type===1?c((dur||.18)*100):c((dur||1)*50),0]);
+    try{client.publish(topic,e)}catch(err){}}
+  const api={send,event,version:()=>fwv,on:()=>ok,power(on){if(ok)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
 })();
 // ---- Cloud AI painter (optional): each finished sentence's TEXT (never audio) goes to a private relay.
 // Claude imagines the scene and writes a tiny light-painting program for the 16x20 grid; it runs sandboxed in a Web Worker.
@@ -1052,9 +1116,11 @@ function parseSentence(raw,fromCloud){
   }
   renderLayers();
 }
+const OFFOBJ=/^(rain|raindrops?|drizzle|downpour|snow|snowflakes?|flakes?|ice crystals?|stars?|twinkles?|fireflies|firefly|fireflys|fireflyes|sparkles?|glitter)$/i;
 function objFrame(dt,t,now){
   for(let n=objs.length-1;n>=0;n--){const o=objs[n];
     o.a+=((o.dying?0:1)-o.a)*Math.min(1,dt/1.5);if(o.dying&&o.a<.02){objs.splice(n,1);renderLayers();continue}
+    if(offload&&OFFOBJ.test(o.name))continue;   // the Lully 2.0 blanket draws rain, snow, stars and fireflies itself
     // bold: things that travel (balloons, clouds, birds, comets) move clearly, at least ~1.6 squares a second, so the motion reads on the blanket
     let mv=1;if(drama){const sp=Math.hypot(o.vx,o.vy);if(sp>.02)mv=Math.max(2.2,1.6/sp)}
     o.x+=o.vx*dt*mv;o.y+=o.vy*dt*mv;
@@ -1853,7 +1919,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=55;let busy=0;
+(function(){const V=56;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
