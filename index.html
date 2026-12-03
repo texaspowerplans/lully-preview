@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v68 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v69 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -942,7 +942,7 @@ const Blanket=(function(){
       if(t.endsWith('/owner')){try{const o=JSON.parse(String(m));if(o.id&&o.id!==devId)goStandby(o.name);else if(o.id===devId&&standby){standby=false;ownerLabel()}}catch(e){}return}
       if(t.endsWith('/reply')){if(api.onReply)api.onReply(String(m));return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
       fwv=on?v:0;const was=offload;offload=on&&v>=2;if(offload&&!was){mapSig='';lastAm='';lastSp=0}
-      label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · Lully '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
+      label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · firmware '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
     client.on('close',()=>{ok=false;offload=false;label('Blanket: reconnecting…')});
     client.on('error',()=>{ok=false;label('Blanket: relay error')});
   }
@@ -957,7 +957,7 @@ const Blanket=(function(){
   // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
   function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
   setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000,gap:maxGap};
-    if(ok&&fwv)btn.textContent='Blanket: '+code+' ✓ online · Lully '+fwv.toFixed(1)+' · relay '+(maxGap>700?'slow ('+(maxGap/1000).toFixed(1)+' s gaps)':'smooth');echoN=0;foreignN=0;maxGap=0},1000);
+    if(ok&&fwv)btn.textContent='Blanket: '+code+' ✓ online · firmware '+fwv.toFixed(1)+' · relay '+(maxGap>700?'slow ('+(maxGap/1000).toFixed(1)+' s gaps)':'smooth');echoN=0;foreignN=0;maxGap=0},1000);
   function send(buf,now){
     if(!ok||standby||now-lastSend<(offload?200:100))return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
@@ -2087,7 +2087,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=68;let busy=0;
+(function(){const V=69;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
