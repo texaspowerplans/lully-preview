@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v59 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v60 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -67,6 +67,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
   </div>
   <div id="settings">
     <div class="grp"><h3>Look</h3><div class="row">
+      <button id="vivid" class="ghost chip">Showcase look: off</button>
       <button id="style" class="ghost chip">Style: soft glow</button>
       <button id="room" class="ghost chip">Room: bedtime lamp</button>
       <button id="diff" class="ghost chip">Diffusion: plush</button>
@@ -1567,6 +1568,14 @@ document.getElementById('scenesys').addEventListener('click',e=>{
   brainLabel();showHit(e.currentTarget.textContent);aiEl.textContent='Switched. The AI loads on your next Start or demo.';
 });
 const FXMODES={rare:'Effects: rare',off:'Effects: off',full:'Effects: full'};
+// one switch for the Showcase look while reading or listening: classic scenes, every effect, lively reactions, bold contrast
+{const vb=document.getElementById('vivid');let vivid=false;try{vivid=localStorage.getItem('lullyVivid')==='1'}catch(e){}
+ const apply=(on,quiet)=>{vivid=on;try{localStorage.setItem('lullyVivid',on?'1':'0')}catch(e){}vb.textContent='Showcase look: '+(on?'on':'off');
+   if(on){if(Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: classic'}effectsMode='full';react='lively';drama=1;try{localStorage.setItem('lullyDrama','1')}catch(e){}
+     const db=document.getElementById('drama');if(db)db.textContent='Contrast: bold'}
+   else{if(!Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: soft glow'}effectsMode='off';clearFx();for(const x in LAYERS){lev[x]=0;setLayer(x,false)}react='balanced'}
+   applyReact();if(!quiet)showHit(on?'Showcase look on: vivid scenes, every effect, quick reactions':'Showcase look off: soft glow')};
+ vb.addEventListener('click',e=>{e.stopPropagation();apply(!vivid)});if(vivid)setTimeout(()=>apply(true,true),0)}
 document.getElementById('fxmode').addEventListener('click',e=>{effectsMode=effectsMode==='rare'?'off':effectsMode==='off'?'full':'rare';
   e.currentTarget.textContent=FXMODES[effectsMode];if(effectsMode==='off'){clearFx();for(const x in LAYERS){lev[x]=0;setLayer(x,false)}}showHit(FXMODES[effectsMode])});
 setInterval(()=>{
@@ -1999,7 +2008,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=59;let busy=0;
+(function(){const V=60;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
