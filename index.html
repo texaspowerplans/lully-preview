@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v65 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v66 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -413,6 +413,8 @@ function frameBody(now){
   ctx.restore();
 }
 requestAnimationFrame(frame);
+// browsers stop drawing a hidden page; if this copy is playing the Showcase out loud, keep the blanket going anyway
+setInterval(()=>{if(document.hidden&&typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused){const t=performance.now();try{frameBody(t)}catch(e){}}},100);
 {const db=document.getElementById('drama');const lab=()=>db.textContent=drama?'Contrast: bold':'Contrast: soft';lab();db.addEventListener('click',()=>{drama=drama?0:1;try{localStorage.setItem('lullyDrama',drama)}catch(e){}lab();showHit(db.textContent)})}
 const DIFF=[{l:'Diffusion: plush',h:.15,sig:1.1},{l:'Diffusion: thin sheet',h:.6,sig:.6},{l:'Diffusion: perfect',h:0,sig:1.8}];let diffI=0;
 // LED spacing preview. Inches between LEDs; 0 = smooth (the picture as designed). The blanket strip gets "every Nth LED" (strip has 4 LEDs per inch).
@@ -934,7 +936,7 @@ const Blanket=(function(){
     client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'lully-app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:2000,connectTimeout:8000});
     client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');client.subscribe('lully/'+code+'/map');gotMap=false;setTimeout(()=>{if(ok&&!gotMap&&(LedMap.ts()||Object.keys(LedMap.anchors()).length||LedMap.start()!=='tl'))publishMap()},3000);try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
-    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const tn=performance.now();if(lastEcho)maxGap=Math.max(maxGap,tn-lastEcho);lastEcho=tn;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
       if(t.endsWith('/reply')){if(api.onReply)api.onReply(String(m));return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
       fwv=on?v:0;const was=offload;offload=on&&v>=2;if(offload&&!was){mapSig='';lastAm='';lastSp=0}
       label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · Lully '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
@@ -947,15 +949,17 @@ const Blanket=(function(){
     const c=prompt('Pairing code from the ESP32 setup page:',code||'lully-');if(!c)return;code=c.trim();try{localStorage.setItem('lullyBlanket',code)}catch(e){}connect();
   });
   if(code)connect();
+  let lastEcho=0,maxGap=0;
   const CAP=350;let fwv=0,mapSig='',lastAm='',lastAmAt=0;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
   // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
   function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
-  setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000};echoN=0;foreignN=0},1000);
+  setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000,gap:maxGap};
+    if(ok&&fwv)btn.textContent='Blanket: '+code+' ✓ online · Lully '+fwv.toFixed(1)+' · relay '+(maxGap>700?'slow ('+(maxGap/1000).toFixed(1)+' s gaps)':'smooth');echoN=0;foreignN=0;maxGap=0},1000);
   function send(buf,now){
-    if(!ok||now-lastSend<100)return;lastSend=now;const n=LedMap.n();
+    if(!ok||now-lastSend<(offload?200:100))return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
     if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]))}catch(e){}}
-    if(offload&&!document.hidden){
+    if(offload&&(!document.hidden||(typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused))){
       // Lully 2.0 blanket: where every LED sits (once, and again after calibration), the white limit, and what to animate
       const sig=n+':'+LedMap.start()+':'+JSON.stringify(LedMap.anchors());
       if(sig!==mapSig&&n===200){const mp=new Uint8Array(2+n*2);mp[0]=77;mp[1]=80;for(let i=0;i<n;i++){const p=LedMap.pos(i);mp[2+i*2]=Math.round(Math.max(0,Math.min(1,p[0]))*255);mp[3+i*2]=Math.round(Math.max(0,Math.min(1,p[1]))*255)}
@@ -968,8 +972,9 @@ const Blanket=(function(){
     // the middle of the blanket is farthest from the power wires: full white there drops out, so cap each LED's total (r+g+b) at about half of full white
     for(let i=0;i<n;i++){const o=2+i*3,t=out[o]+out[o+1]+out[o+2];if(t>CAP){const f=CAP/t;out[o]=out[o]*f;out[o+1]=out[o+1]*f;out[o+2]=out[o+2]*f}}
     LullyRec.frame(out,now);
-    // only the copy of Lully on screen drives the blanket; a background Safari tab or app stays quiet
-    if(document.hidden)return;
+    // only the copy of Lully on screen drives the blanket (a background tab stays quiet), unless it is the one playing the Showcase
+    const playingHere=typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused;
+    if(document.hidden&&!playingHere)return;
     // an unchanged picture is re-sent once a second (keeps the blanket awake) instead of 10 times a second
     const h=fh(out);if(h===lastSig&&now-lastFull<1000)return;lastSig=h;lastFull=now;
     sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
@@ -2038,7 +2043,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=65;let busy=0;
+(function(){const V=66;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
