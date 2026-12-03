@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v57 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v58 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -377,6 +377,7 @@ function frameBody(now){
     ambient.twinkle=Math.max(amt.stars,mm==='star'?1:0);ambient.twC=twC;
     ambient.rain=indoor?0:Math.max(L.rain,L.storm,mm==='drop'?1:0);ambient.rainC=[170,200,255];
     ambient.snow=indoor?0:L.snowfall;ambient.flies=L.fireflies;ambient.sparkle=Math.max(amt.sparkle,L.magic);
+    for(const o of objs)if(!o.dying&&o.anchor&&/fire|hearth|bonfire|candle|torch/.test(o.name))ambient.flick=Math.max(ambient.flick,drama?.75:.45);
     for(const o of objs){if(o.dying||!OFFOBJ.test(o.name))continue;const nm=o.name.toLowerCase(),a=Math.min(1,o.a);
       if(/rain|drizzle|downpour/.test(nm))ambient.rain=Math.max(ambient.rain,a);else if(/snow|flake|ice/.test(nm))ambient.snow=Math.max(ambient.snow,a);
       else if(/fire/.test(nm))ambient.flies=Math.max(ambient.flies,a);else if(/spark|glitter/.test(nm))ambient.sparkle=Math.max(ambient.sparkle,.6*a);else{ambient.twinkle=Math.max(ambient.twinkle,a);if(o.c)ambient.twC=o.c}}
@@ -623,7 +624,7 @@ const OBJ={
   bubble:   {shape:'flake',size:.6, c:[170,235,255],bright:.8,blend:'mix',fall:-1,v:.9,sway:.6,n:10},
   ember:    {shape:'flake',size:.5, c:[255,120,30],bright:1,blend:'add',fall:-1,v:1.3,sway:.7,n:10,flicker:.8},
   hearth:   {shape:'glow', size:3.2,c:[255,130,40],bright:1,blend:'add',flicker:.45,pos:'center'},
-  cloud:   {shape:'blob', size:3.2,c:[242,246,255],bright:.9, blend:'mix'},
+  cloud:   {shape:'blob', size:2.6,c:[245,248,255],bright:.85, blend:'mix',n:3},
   fog:     {shape:'blob', size:6,  c:[200,205,215],bright:.5, blend:'mix'},
   moon:    {shape:'blob', size:2,  c:[235,238,255],bright:.85,blend:'mix',pos:'high'},
   sun:     {shape:'blob', size:2.8,c:[255,225,130],bright:1,  blend:'mix',pos:'high'},
@@ -638,7 +639,7 @@ const OBJ={
   spark:   {shape:'point',c:[255,200,90], bright:.9, blink:.5},
   fire:    {shape:'blob', size:1.6,c:[255,120,30],bright:1,blend:'add',blink:.3},
   campfire:{shape:'blob', size:1.6,c:[255,120,30],bright:1,blend:'add',blink:.3},
-  balloon: {shape:'blob', size:1.1,c:[255,60,60],bright:.9,blend:'mix'},
+  balloon: {shape:'blob', size:2.2,c:[255,40,30],bright:1,blend:'mix'},
   bird:    {shape:'blob', size:.8, c:[25,25,35],bright:.8,blend:'mix',pos:'high'},
   boat:    {shape:'blob', size:1.3,c:[60,40,30],bright:.8,blend:'mix',pos:'low'},
   ship:    {shape:'blob', size:1.8,c:[60,40,30],bright:.8,blend:'mix',pos:'low'},
@@ -702,6 +703,9 @@ function pullBackground(bg,strength){
 }
 
 function objName(w){if(OBJ[w])return w;if(ALIAS[w])return ALIAS[w];const s=w.replace(/s$/,'');return OBJ[s]?s:null}
+// a lone travelling thing (a balloon, a comet, a dragon) crosses the middle of the blanket from any side: the blanket has no top or bottom
+function aimThrough(o,ang,back){o.thru=true;const R=Math.hypot(COLS,ROWS)/2+o.size*1.5,cx=(COLS-1)/2,cy=(ROWS-1)/2,off=(Math.random()-.5)*2.5;
+  o.x=cx-Math.cos(ang)*R*back-Math.sin(ang)*off;o.y=cy-Math.sin(ang)*R*back+Math.cos(ang)*off;const v=drama?2.6:1.8;o.vx=Math.cos(ang)*v;o.vy=Math.sin(ang)*v}
 function placeFor(spec,mods,others){
   // No top or bottom: pick spots across the whole blanket, as far as possible from others of the same kind.
   const m=spec.shape==='blob'?Math.min(2,(spec.size||1)*.5):.5;
@@ -906,6 +910,7 @@ const LullyRec={on:false,t0:0,k:0,frames:[],events:[],lastAm:'',
     this.events.forEach(([t,m],i)=>{const o=8+F*600+i*24;b[o]=t&255;b[o+1]=(t>>8)&255;b[o+2]=(t>>16)&255;b[o+3]=(t>>>24)&255;const L=Math.min(19,m.length);b[o+4]=L;b.set(m.slice(0,L),o+5)});return b},
   done:null};
 window.LullyRec=LullyRec;
+window.LullyDebug={objs:()=>objs,buf:()=>buf,cur:()=>cur,current:()=>current,S:()=>SCENES.recipe,L:()=>L};
 const Blanket=(function(){
   const btn=document.getElementById('blanket');let client=null,code='',topic='',lastSend=0,ok=false;
   try{code=localStorage.getItem('lullyBlanket')||''}catch(e){}
@@ -1066,9 +1071,13 @@ const Cloud=(function(){
   }
   return{sentence(t){t=(t||'').trim();if(!t)return;story.push(t);if(story.length>80)story.shift();if(mode!=='off'&&pass)send(t)},on:()=>mode!=='off'};
 })();
+let skyLock=0;const SKY_A=[20,95,255],SKY_B=[60,150,255];   // a daytime sky holds its bright blue for a while
 function parseSentence(raw,fromCloud){
   if(window.LullyCalib&&LullyCalib.active())LullyCalib.stop();   // a story or demo ends calibration / the center test, so the scenes show again
   if(!fromCloud){Cloud.sentence(raw.join(' '));if(window.Glimmer)window.Glimmer.sentence(raw.join(' '))}
+  {const tx=' '+raw.join(' ').toLowerCase()+' ';   // a sunny / daytime sky is a bright blue sky
+   if(/\b(sky|skies|clouds?|balloon|soar\w*)\b/.test(tx)&&/\b(sunny|sun|sunshine|blue|summer|bright|day|daytime|morning|afternoon|fluffy|clouds?)\b/.test(tx)&&!/\b(sunset|sunrise|dusk|dawn|night|midnight|evening|twilight|storm\w*|dark|grey|gray|thunder\w*|rain\w*)\b/.test(tx)){
+     const A=SKY_A,B=SKY_B;skyLock=performance.now()+14000;pullBackground([A,B],.85);{const S=SCENES.recipe;S.top=A.slice();S.bot=B.slice();S.b=1;rcp.A=A.slice();rcp.B=B.slice();rcp.br=1}if(Mood.on())Mood.setFromStory(A,B,.95,.5,{});showHit('a bright blue sky')}}
   const ws=mergeThings(raw.map(norm).filter(Boolean));if(!ws.length)return;
   const now=performance.now();
   // sentence-wide modifiers
@@ -1108,7 +1117,7 @@ function parseSentence(raw,fromCloud){
       showHit(`the ${name} → ${mods.move||mods.vy?'moving':'updated'}`);continue}
     if(mine.some(o=>now-o.born<4000))continue; // same sentence heard twice (live speech)
     for(const o of mine)o.dying=true;           // a new description replaces the old one
-    {const kinds=[];for(const o of objs)if(!o.dying&&o.name!==name&&!kinds.includes(o.name))kinds.push(o.name);   // calmer: at most 2 kinds of things at once
+    {const kinds=[];for(const o of objs)if(!o.dying&&!o.auto&&o.name!==name&&!kinds.includes(o.name))kinds.push(o.name);   // calmer: at most 2 kinds of things at once
      while(kinds.length>=2){const old=kinds.shift();objs.forEach(o=>{if(o.name===old)o.dying=true})}}
     if(spec.bgOnly){if(spec.bg)pullBackground(spec.bg,spec.bgs);continue}
     // ordinary objects (rocks, boots, stairs) only tint the scene; things that glow, twinkle or move, or that the story colors or counts, get drawn
@@ -1125,7 +1134,8 @@ function parseSentence(raw,fromCloud){
       objs.push({name,shape:spec.shape,blend:spec.blend||'add',x,y,size:(spec.size||1)*size*(mods.pos==='far'?.7:1),far:mods.pos==='far',c:pal?pal[m%pal.length]:(color||spec.c),
         sway:spec.sway||0,flick:spec.flicker||0,streak:spec.streak||0,vx:vx0,vy:vy0,
         bright:(bright!=null?bright:spec.bright)*(mods.pos==='far'&&spec.shape==='blob'?.8:1),blink:mods.blink||spec.blink||0,ph:Math.random()*6.3,
-        born:now,seen:now,a:0,dying:false});placed.push(objs[objs.length-1])}
+        born:now,seen:now,a:0,dying:false});placed.push(objs[objs.length-1]);
+      {const o=objs[objs.length-1];if(n<=2&&!spec.fall&&(vx0||vy0)){aimThrough(o,Math.atan2(vy0,vx0),.55);o.size*=1.3}}}
     while(objs.length>60)objs.shift();
     if(spec.bg&&spec.bgs>=.3)pullBackground(spec.bg,spec.bgs);
     if(spec.bgs>=.5)for(const w2 of (spec.with||[]).slice(0,1)){const k2=String(w2).toLowerCase().trim().replace(/\s+/g,'_');const s2=OBJ[k2];if(s2&&(s2.shape==='point'||s2.blend==='add')&&!s2.bgOnly&&!objs.some(o=>o.name===k2&&!o.dying))spawnThing(k2)}
@@ -1135,18 +1145,34 @@ function parseSentence(raw,fromCloud){
   renderLayers();
 }
 const OFFOBJ=/^(rain|raindrops?|drizzle|downpour|snow|snowflakes?|flakes?|ice crystals?|stars?|twinkles?|fireflies|firefly|fireflys|fireflyes|sparkles?|glitter)$/i;
+const ANCHOR=/fire|hearth|campfire|bonfire|candle|lantern|lamp|torch|sun$|moon|castle|house|cottage|cabin|tower|tree|mountain|volcano|lighthouse/;
 function objFrame(dt,t,now){
+  // things that belong in one place (a campfire, a cottage, the moon) stay put; a fire sends out embers in every direction
+  let nEmb=0;for(const o of objs)if(o.name==='ember'&&o.auto)nEmb++;
+  for(const o of objs){if(o.dying||o.auto)continue;
+    if(!o.anchor&&ANCHOR.test(o.name)){o.anchor=true;o.vx=o.vy=0;o.thru=false;
+      if(/fire|hearth|bonfire/.test(o.name)&&o.a<.3){o.x=(COLS-1)/2+(Math.random()-.5)*3;o.y=(ROWS-1)/2+(Math.random()-.5)*3;o.size=Math.max(o.size,2.6)}}   // the fire sits near the middle, nice and big
+    if(o.anchor&&/fire|hearth|bonfire|candle|torch/.test(o.name)&&nEmb<14&&Math.random()<dt*(drama?5:3)){
+      const a=Math.random()*6.283,v=1+Math.random()*1.6,j=o.size*.4;nEmb++;
+      objs.push({name:'ember',shape:'flake',blend:'add',x:o.x+(Math.random()-.5)*j,y:o.y+(Math.random()-.5)*j,size:.45+Math.random()*.25,c:[255,100+Math.random()*90,20],
+        sway:.5,flick:.8,streak:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,bright:1,blink:0,ph:Math.random()*6.3,born:now,seen:now,a:1,dying:false,auto:true,until:now+1200+Math.random()*1600})}}
   for(let n=objs.length-1;n>=0;n--){const o=objs[n];
+    if(o.until&&now>o.until){objs.splice(n,1);continue}
     o.a+=((o.dying?0:1)-o.a)*Math.min(1,dt/1.5);if(o.dying&&o.a<.02){objs.splice(n,1);renderLayers();continue}
     if(offload&&OFFOBJ.test(o.name))continue;   // the Lully 2.0 blanket draws rain, snow, stars and fireflies itself
     // bold: things that travel (balloons, clouds, birds, comets) move clearly, at least ~1.6 squares a second, so the motion reads on the blanket
-    let mv=1;if(drama){const sp=Math.hypot(o.vx,o.vy);if(sp>.02)mv=Math.max(2.2,1.6/sp)}
+    if(!o.thru&&!o.dying&&!o.auto&&!o.anchor&&(o.shape==='blob'||o.shape==='glow')&&!/cloud/.test(o.name)&&Math.hypot(o.vx,o.vy)>.05&&objs.filter(q=>q.name===o.name&&!q.dying).length<=2){
+      // a lone thing that starts moving heads for the middle of the blanket, bigger and quicker
+      o.thru=true;o.size*=1.3;o.blend='mix';o.bright=1;const ang=Math.atan2((ROWS-1)/2-o.y,(COLS-1)/2-o.x),v=drama?2.6:1.8;o.vx=Math.cos(ang)*v;o.vy=Math.sin(ang)*v}
+    let mv=1;if(drama&&!o.thru){const sp=Math.hypot(o.vx,o.vy);if(sp>.02)mv=Math.max(2.2,1.6/sp)}
     o.x+=o.vx*dt*mv;o.y+=o.vy*dt*mv;
     const pad=o.shape==='blob'||o.shape==='glow'?o.size*1.2:1;
+    if(o.thru){if(Math.hypot(o.x-(COLS-1)/2,o.y-(ROWS-1)/2)>Math.hypot(COLS,ROWS)/2+o.size*1.6)aimThrough(o,Math.random()*6.283,1)}
+    else{
     if(o.x>COLS+pad){o.x=-pad;if(o.sway||o.streak)o.y=Math.random()*ROWS}if(o.x<-pad){o.x=COLS+pad;if(o.sway||o.streak)o.y=Math.random()*ROWS}
-    if(o.y>ROWS+pad){o.y=-pad;if(o.sway||o.streak)o.x=Math.random()*COLS}if(o.y<-pad){o.y=ROWS+pad;if(o.sway||o.streak)o.x=Math.random()*COLS}
+    if(o.y>ROWS+pad){o.y=-pad;if(o.sway||o.streak)o.x=Math.random()*COLS}if(o.y<-pad){o.y=ROWS+pad;if(o.sway||o.streak)o.x=Math.random()*COLS}}
     let br=o.bright*o.a*(o.blink?(1-o.blink)+o.blink*(.5+.5*Math.sin(t*2.2+o.ph)):1);
-    if(o.flick)br*=drama?1-o.flick*.85+o.flick*.85*Math.max(0,.5+.5*Math.sin(t*14+o.ph)*Math.sin(t*8.3+o.ph*2)+.3*(Math.random()-.5)):1-o.flick*.5+o.flick*.5*(.5+.5*Math.sin(t*9+o.ph)*Math.sin(t*5.3+o.ph*2));
+    if(o.flick&&!(offload&&o.anchor))br*=drama?1-o.flick*.85+o.flick*.85*Math.max(0,.5+.5*Math.sin(t*14+o.ph)*Math.sin(t*8.3+o.ph*2)+.3*(Math.random()-.5)):1-o.flick*.5+o.flick*.5*(.5+.5*Math.sin(t*9+o.ph)*Math.sin(t*5.3+o.ph*2));
     if(o.shape==='flake'||o.shape==='glow'){
       const sp=Math.hypot(o.vx,o.vy)||1,px=-o.vy/sp,py=o.vx/sp,sw=o.sway*Math.sin(t*1.2+o.ph);
       const draw=(x,y,a)=>{const r=o.size,i0=Math.max(0,Math.floor(x-r*2.5)),i1=Math.min(COLS-1,Math.ceil(x+r*2.5)),j0=Math.max(0,Math.floor(y-r*2.5)),j1=Math.min(ROWS-1,Math.ceil(y+r*2.5));
@@ -1356,7 +1382,8 @@ function recipeStep(){
   if(!rcpPending.anchor)rcpPending.anchor=rcp.A.concat(rcp.B);
   const moved=Math.hypot(rcp.A[0]-rcpPending.anchor[0],rcp.A[1]-rcpPending.anchor[1],rcp.A[2]-rcpPending.anchor[2])+Math.hypot(rcp.B[0]-rcpPending.anchor[3],rcp.B[1]-rcpPending.anchor[4],rcp.B[2]-rcpPending.anchor[5]);
   if(current==='recipe'&&moved>130){placeChanged(now,'recipe');rcpPending.anchor=rcp.A.concat(rcp.B)}
-  if(r.rel>.5&&!(asleep&&now-sceneSince<8000)||!Mood.state().cur){
+  if(now<skyLock){if(Mood.on())Mood.setFromStory(SKY_A,SKY_B,.95,.5,{})}
+  else if(r.rel>.5&&!(asleep&&now-sceneSince<8000)||!Mood.state().cur){
     Mood.setFromStory(r.rel>.5?r.A:[230,140,80],r.rel>.5?r.B:[200,90,110],r.rel>.5?r.br:.6,r.rel>.5?r.drift:.25,r.fx);
   }
   if(r.rel>.5&&!(asleep&&now-sceneSince<8000)){
@@ -1364,6 +1391,7 @@ function recipeStep(){
     const before=rcp.A.slice();
     rcp.A=mix(rcp.A,r.A,w);rcp.B=mix(rcp.B,r.B,w);rcp.br+=(r.br-rcp.br)*w;rcp.drift+=(r.drift-rcp.drift)*w;
     const S=SCENES.recipe,vivid=c=>{const l=(c[0]+c[1]+c[2])/3;return c.map(x=>Math.max(0,Math.min(255,l+(x-l)*1.3)))};S.top=vivid(rcp.A);S.bot=vivid(rcp.B);S.b=Math.max(.2,rcp.br);S.tempo=.6+rcp.drift*1.6;
+    if(now<skyLock){S.top=SKY_A.slice();S.bot=SKY_B.slice();S.b=1;rcp.A=SKY_A.slice();rcp.B=SKY_B.slice();rcp.br=1}
     if(current!=='recipe'){current='recipe';target=S;fadeTau=1.2;sceneSince=now}
     if(Math.hypot(before[0]-rcp.A[0],before[1]-rcp.A[1],before[2]-rcp.A[2])>25)gravAng+=(Math.random()-.5)*.4;
     lastCue=now;
@@ -1966,7 +1994,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=57;let busy=0;
+(function(){const V=58;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
