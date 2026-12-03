@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v67 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v68 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -913,7 +913,7 @@ const EspSim=(function(){
 })();
 // ---- Recorder: captures the Showcase as the blanket sees it (pictures 4 times a second + its own animations) ----
 const LullyRec={on:false,t0:0,k:0,frames:[],events:[],lastAm:'',
-  start(){this.on=true;this.t0=performance.now();this.k=0;this.frames=[];this.events=[];this.lastAm=''},
+  start(){this.on=true;this.aligned=false;this.t0=performance.now();this.k=0;this.frames=[];this.events=[];this.lastAm=''},
   frame(out,now){if(!this.on||out.length!==602)return;while(now-this.t0>=this.k*250){this.frames.push(out.slice(2));this.k++}},
   ev(bytes,now){if(this.on&&this.events.length<4000)this.events.push([Math.round(now-this.t0),bytes.slice()])},
   build(){const F=this.frames.length,E=this.events.length,b=new Uint8Array(8+F*600+E*24);b.set([76,83,49,4,F&255,F>>8,E&255,E>>8]);
@@ -934,9 +934,11 @@ const Blanket=(function(){
     if(client)try{client.end(true)}catch(e){}
     topic='lully/'+code+'/frame';
     client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'lully-app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:2000,connectTimeout:8000});
-    client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');client.subscribe('lully/'+code+'/map');client.subscribe('lully/'+code+'/owner');gotMap=false;setTimeout(()=>{if(ok&&!gotMap&&(LedMap.ts()||Object.keys(LedMap.anchors()).length||LedMap.start()!=='tl'))publishMap()},3000);try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
+    client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');client.subscribe('lully/'+code+'/map');client.subscribe('lully/'+code+'/owner');client.subscribe('lully/'+code+'/ctl');client.subscribe('lully/'+code+'/show');gotMap=false;setTimeout(()=>{if(ok&&!gotMap&&(LedMap.ts()||Object.keys(LedMap.anchors()).length||LedMap.start()!=='tl'))publishMap()},3000);try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
     client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const tn=performance.now();if(lastEcho)maxGap=Math.max(maxGap,tn-lastEcho);lastEcho=tn;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
+      if(t.endsWith('/ctl')){try{const c=JSON.parse(String(m));if(c.dev!==devId&&api.onCtl)api.onCtl(c)}catch(e){}return}
+      if(t.endsWith('/show')){try{api.showInfo=JSON.parse(String(m))}catch(e){}return}
       if(t.endsWith('/owner')){try{const o=JSON.parse(String(m));if(o.id&&o.id!==devId)goStandby(o.name);else if(o.id===devId&&standby){standby=false;ownerLabel()}}catch(e){}return}
       if(t.endsWith('/reply')){if(api.onReply)api.onReply(String(m));return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
       fwv=on?v:0;const was=offload;offload=on&&v>=2;if(offload&&!was){mapSig='';lastAm='';lastSp=0}
@@ -1001,7 +1003,9 @@ const Blanket=(function(){
   function publishMap(){if(!ok)return;const c=LedMap.cfg();if(!c.ts){LedMap.setStart(c.start);return}try{client.publish('lully/'+code+'/map',JSON.stringify(c),{retain:true,qos:1})}catch(e){}}
   LedMap.onChange(()=>publishMap());
   function raw(bytes){if(ok&&!standby)try{client.publish(topic,bytes)}catch(e){}}
-  const api={send,event,raw,onReply:null,standby:()=>standby,takeOver,version:()=>fwv,on:()=>ok,power(on){if(ok&&!standby)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
+  function ctl(o){if(ok)try{client.publish('lully/'+code+'/ctl',JSON.stringify(Object.assign({dev:devId,name:devName},o)))}catch(e){}}
+  function showSaved(info){if(ok)try{client.publish('lully/'+code+'/show',JSON.stringify(info),{retain:true,qos:1});api.showInfo=info}catch(e){}}
+  const api={send,event,raw,ctl,showSaved,showInfo:null,onCtl:null,devName:()=>devName,standby:()=>standby,takeOver,version:()=>fwv,on:()=>ok,power(on){if(ok&&!standby)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
 })();
 // ---- Cloud AI painter (optional): each finished sentence's TEXT (never audio) goes to a private relay.
 // Claude imagines the scene and writes a tiny light-painting program for the 16x20 grid; it runs sandboxed in a Web Worker.
@@ -1792,6 +1796,7 @@ function playShowcase(){
   const N=NARR[pace];
   if(useNarr()&&N.m.length===plan.length){
     const au=new Audio(N.url);au.preload='auto';au.muted=LullyRec.on;sc.audio=au;
+    if(LullyRec.on)au.addEventListener('playing',()=>{if(LullyRec.on&&!LullyRec.aligned){LullyRec.aligned=true;LullyRec.t0=performance.now();LullyRec.k=0;LullyRec.frames=[];LullyRec.events=[];LullyRec.lastAm=''}},{once:true});
     // a wireless speaker (Sonos, AirPlay, Bluetooth) plays late: the lights wait the same amount
     const spk=LullyRec.on?0:spkDelay,wait=LullyRec.on?0:startIn;let endedAt=0;
     au.addEventListener('ended',()=>{endedAt=performance.now()});
@@ -1830,6 +1835,29 @@ function playShowcase(){
   }
 }
 scBtn.addEventListener('click',playShowcase);
+// ---- Remote Showcase: the blanket plays its saved show by itself, and a computer plays the narrator (e.g. to Sonos) in step ----
+{const rb=document.getElementById('remotebtn');let narr=false,au=null,tm=null;try{narr=localStorage.getItem('lullyNarrator')==='1'}catch(e){}
+ const nb=document.createElement('button');nb.className='ghost chip';const lab=()=>nb.textContent='This device plays the narrator: '+(narr?'on':'off');lab();
+ document.getElementById('showsave').parentNode.appendChild(nb);
+ nb.addEventListener('click',e=>{e.stopPropagation();narr=!narr;try{localStorage.setItem('lullyNarrator',narr?'1':'0')}catch(e){}lab();
+   if(narr){try{const a=new Audio(NARR.relaxed.url);a.muted=true;a.play().then(()=>a.pause()).catch(()=>{})}catch(e){}showHit('This device will play the narrator when another device starts the remote Showcase. Leave this page open.')}});
+ const stopN=()=>{clearTimeout(tm);if(au){try{au.pause()}catch(e){}au=null}};
+ Blanket.onCtl=c=>{
+   if(c.cmd==='narrate'&&narr){stopN();const N=NARR[c.pace]||NARR.relaxed;au=new Audio(N.url);au.preload='auto';au.load();
+     const wait=c.at-spkDelay*1000-Date.now();Blanket.ctl({cmd:'ack'});showHit('Narrator starting in '+Math.max(0,Math.round(wait/1000))+' s (asked by '+(c.name||'another device')+')');
+     tm=setTimeout(()=>{if(!au)return;const late=Math.max(0,-wait)/1000;au.currentTime=late;au.play().catch(()=>showHit('The browser blocked the sound: click anywhere on this page once, then try again'))},Math.max(0,wait))}
+   if(c.cmd==='stop')stopN();
+   if(c.cmd==='ack'&&waitingAck){waitingAck=false;showHit((c.name||'The computer')+' is ready with the narrator')}};
+ let waitingAck=false;
+ rb.addEventListener('click',e=>{e.stopPropagation();
+   if(!Blanket.on()||Blanket.version()<2.1){alert('This needs the blanket online with firmware 2.1.');return}
+   if(Blanket.standby())Blanket.takeOver();
+   const info=Blanket.showInfo;if(!info){if(!confirm('No saved Showcase found yet. Save it now? (It plays silently once, about 1½ minutes, then saves to the blanket.)'))return;document.getElementById('showsave').click();return}
+   if(sc)stopShowcase();if(running)stopAll();stopDemo();
+   const d=Math.max(3,startIn||3);Blanket.raw(new Uint8Array([83,80,d,0]));
+   waitingAck=true;Blanket.ctl({cmd:'narrate',pace:info.pace||'relaxed',at:Date.now()+d*1000+150});
+   showHit('Blanket show starts in '+d+' s');setTimeout(()=>{if(waitingAck){waitingAck=false;showHit('No narrator answered. On the computer, open Lully, turn on “This device plays the narrator”, and try again.')}},3000)});
+ document.getElementById('showstop').addEventListener('click',()=>Blanket.ctl({cmd:'stop'}));}
 {const b=document.getElementById('startcorner'),N={tl:'top-left',tr:'top-right',br:'bottom-right',bl:'bottom-left'},O=['tl','tr','br','bl'];
  const lab=()=>b.textContent='String starts: '+N[LedMap.start()];lab();document.addEventListener('lullymap',lab);
  b.addEventListener('click',e=>{e.stopPropagation();LedMap.setStart(O[(O.indexOf(LedMap.start())+1)%4]);lab();const na=Object.keys(LedMap.anchors()).length;
@@ -1856,7 +1884,7 @@ scBtn.addEventListener('click',playShowcase);
    for(let round=0;round<6&&todo.length;round++){
      for(let i=0;i<todo.length;i++){await sendChunk(todo[i]);if(i%10===0)say('Sending the show to the blanket… '+Math.round(100*(i+1)/todo.length)+'%'+(round?' (resending '+todo.length+' missed pieces)':''))}
      await sleep(800);r=await ask(new Uint8Array([83,69]),8000);
-     if(r==='saved'){say('Saved on the blanket ✓  Tap Play on blanket, or press the BOOT button on the ESP32.');return}
+     if(r==='saved'){Blanket.showSaved({pace:NARR[pace]?pace:'relaxed',savedAt:Date.now()});say('Saved on the blanket ✓  Tap Play on blanket, or press the BOOT button on the ESP32.');return}
      if(r.startsWith('need'))todo=r.slice(4).trim().split(/\s+/).map(Number).filter(x=>!isNaN(x));else{say('The blanket did not confirm the show ('+r+'). Try Save again.');return}}
    say('Some pieces kept getting lost. Try Save again on a stronger Wi-Fi.')}
  document.getElementById('showsave').addEventListener('click',e=>{e.stopPropagation();if(!need21())return;
@@ -2059,7 +2087,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=67;let busy=0;
+(function(){const V=68;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
