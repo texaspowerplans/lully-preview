@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v53 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v54 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -63,6 +63,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
     <button id="demo" class="ghost">Demo</button>
     <button id="showcase" class="ghost">Showcase</button>
     <button id="setbtn" class="ghost" aria-expanded="false">Settings</button>
+    <button id="powerbtn" class="ghost" aria-label="Turn the blanket off">⏻ Off</button>
   </div>
   <div id="settings">
     <div class="grp"><h3>Look</h3><div class="row">
@@ -201,6 +202,7 @@ cv.addEventListener('contextlost',()=>setTimeout(freshCanvas,50));
 const A=document.createElement('canvas');A.width=COLS;A.height=ROWS;const actx=A.getContext('2d');const aImg=actx.createImageData(COLS,ROWS);
 const S=4,Bc=document.createElement('canvas');Bc.width=COLS*S;Bc.height=ROWS*S;const bctx=Bc.getContext('2d');const bImg=bctx.createImageData(COLS*S,ROWS*S);
 const Mc=document.createElement('canvas');Mc.width=COLS*8;Mc.height=ROWS*8;const mctx=Mc.getContext('2d');
+let powerOff=false;
 let drama=1;const dEma=new Float32Array(400*3);try{const d=localStorage.getItem('lullyDrama');if(d!==null)drama=+d}catch(e){}
 let masterB=1,W=0,H=0,dpr=1,bx=0,by=0,bw=0,bh=0,fabric=null;
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
@@ -359,6 +361,7 @@ function frameBody(now){
     for(let q=0;q<N*3;q++){const v=buf[q];dEma[q]+=(v-dEma[q])*ke;let d=(v-dEma[q])*1.5;d=d>140?140:d<-140?-140:d;const w=v+d;buf[q]=w<0?0:w;if(buf[q]>M)M=buf[q]}
     for(let q=0;q<N*3;q++)buf[q]=M*Math.pow(buf[q]/M,1.3)}
   if(window.Glimmer)window.Glimmer.render(buf,now,dt);
+  if(powerOff)buf.fill(0);   // the power button: blanket (and preview) dark
   if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
   if(typeof Blanket!=='undefined')Blanket.send(buf,now);
@@ -867,7 +870,7 @@ const Blanket=(function(){
   function send(buf,now){
     if(!ok||now-lastSend<100)return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
-    if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]))}catch(e){}}
+    if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]))}catch(e){}}
     if(out.length!==2+n*3)out=new Uint8Array(2+n*3);
     if(Calib.on()){Calib.rawFrame(out);out[0]=82;out[1]=87}   // same message type as normal scenes (proven to work)
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
@@ -880,7 +883,7 @@ const Blanket=(function(){
     sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
-  const api={send,on:()=>ok,spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
+  const api={send,on:()=>ok,power(on){if(ok)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
 })();
 // ---- Cloud AI painter (optional): each finished sentence's TEXT (never audio) goes to a private relay.
 // Claude imagines the scene and writes a tiny light-painting program for the 16x20 grid; it runs sandboxed in a Web Worker.
@@ -934,6 +937,10 @@ const mbBtn=document.getElementById('mbright'),mbLab=()=>mbBtn.textContent='Brig
 mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{localStorage.setItem('lullyMB',mbI)}catch(e){}mbLab()});
 const ledN=document.getElementById('ledn');ledN.textContent='LEDs: '+LedMap.n();
 ledN.addEventListener('click',()=>{const v=prompt('How many LEDs are on the blanket?',LedMap.n());if(v&&+v>0){LedMap.setN(+v);ledN.textContent='LEDs: '+LedMap.n()}});
+{const pb=document.getElementById('powerbtn');pb.addEventListener('click',()=>{powerOff=!powerOff;
+  if(powerOff){if(running)stopAll();stopDemo();if(typeof sc!=='undefined'&&sc)stopShowcase()}
+  pb.textContent=powerOff?'⏻ On':'⏻ Off';pb.setAttribute('aria-label',powerOff?'Turn the blanket on':'Turn the blanket off');
+  if(window.LullyBlanket&&window.LullyBlanket.power)window.LullyBlanket.power(!powerOff);showHit(powerOff?'Blanket off':'Blanket on')})}
 document.getElementById('setbtn').addEventListener('click',e=>{const p=document.getElementById('settings'),o=p.classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o);e.currentTarget.textContent=o?'Close settings':'Settings'});
 // keep the whole settings panel on screen: if the page is taller than the phone, the panel gets shorter (it scrolls inside)
 function fitSettings(){const p=document.getElementById('settings');if(!p.classList.contains('open'))return;p.style.maxHeight='42vh';
@@ -1839,7 +1846,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=53;let busy=0;
+(function(){const V=54;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();

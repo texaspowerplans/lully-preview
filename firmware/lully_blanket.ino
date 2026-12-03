@@ -47,6 +47,7 @@ Preferences prefs;
 char code[33] = "", topic[64], statusTopic[64];
 uint32_t lastFrameMs = 0, testUntil = 0, dbgFrames = 0, dbgOther = 0, dbgLen = 0;
 uint8_t spacing = 1, gammaT[256];
+bool powerOff = false;                   // the app's power button: all LEDs off until it's turned back on (or the board restarts)
 bool instant = false;                    // calibration frames show immediately (no glide)
 
 void statusColor(CRGB c) { fill_solid(leds, LED_COUNT, c); FastLED.show(); }
@@ -66,6 +67,8 @@ void onMessage(char* t, byte* p, unsigned int len) {
     instant = false; lastFrameMs = millis();
   } else if (len == 3 && p[0] == 's' && p[1] == 'p') {   // spacing preview: light only every Nth LED
     uint8_t ns = max<int>(1, p[2]); if (ns != spacing) { spacing = ns; prefs.putUChar("spacing", spacing); }   // only write flash when it changes
+  } else if (len == 3 && p[0] == 'p' && p[1] == 'w') {   // power: "pw0" off, "pw1" on
+    powerOff = p[2] == '0';
   } else if (len == 4 && memcmp(p, "test", 4) == 0) {
     testUntil = millis() + 15000;
   }
@@ -150,6 +153,7 @@ void loop() {
   if (now - lastShow < 16) return;
   lastShow = now;
 
+  if (powerOff) { fill_solid(leds, LED_COUNT, CRGB::Black); FastLED.show(); return; }
   if (now < testUntil) {                   // test: rainbow along the whole string, every 10th LED white
     for (int i = 0; i < LED_COUNT; i++) leds[i] = (i % 10 == 0) ? CRGB(90, 90, 90) : CRGB(CHSV((i * 255 / LED_COUNT + now / 40) & 255, 255, 90));
     FastLED.show(); return;
