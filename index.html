@@ -9,7 +9,7 @@
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#06060a;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
-body{display:flex;flex-direction:column;height:100dvh;height:100vh;overflow:hidden;
+body{box-sizing:border-box;display:flex;flex-direction:column;height:100dvh;height:100vh;overflow:hidden;
   padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 10px)}
 @supports(height:100dvh){body{height:100dvh}}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
@@ -19,6 +19,7 @@ body{display:flex;flex-direction:column;height:100dvh;height:100vh;overflow:hidd
 #hit.on{opacity:1}
 #layers{font-size:14px;opacity:.85;min-height:1.2em;margin-top:2px}
 #stage{flex:1;position:relative;min-height:200px}
+body:has(#settings.open) #stage{min-height:150px}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bottom{display:flex;flex-direction:column;gap:8px}
 #text{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 12px;font-size:15px;height:3.3em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
@@ -37,7 +38,7 @@ body.full .top,body.full .bottom{display:none}
 #stage{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #fullhint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:13px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;opacity:0;transition:opacity .6s;pointer-events:none;white-space:nowrap}
 #fullhint.on{opacity:.85}
-#settings{display:none;max-height:42vh;overflow:auto;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 10px 10px}
+#settings{display:none;max-height:42vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 10px 28px}
 #settings.open{display:block}
 .grp h3{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.55;margin:8px 2px 6px}
 #calib{display:none;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;font-size:13.5px}
@@ -48,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v51 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v52 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -934,6 +935,10 @@ mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{lo
 const ledN=document.getElementById('ledn');ledN.textContent='LEDs: '+LedMap.n();
 ledN.addEventListener('click',()=>{const v=prompt('How many LEDs are on the blanket?',LedMap.n());if(v&&+v>0){LedMap.setN(+v);ledN.textContent='LEDs: '+LedMap.n()}});
 document.getElementById('setbtn').addEventListener('click',e=>{const p=document.getElementById('settings'),o=p.classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o);e.currentTarget.textContent=o?'Close settings':'Settings'});
+// keep the whole settings panel on screen: if the page is taller than the phone, the panel gets shorter (it scrolls inside)
+function fitSettings(){const p=document.getElementById('settings');if(!p.classList.contains('open'))return;p.style.maxHeight='42vh';
+  const over=document.body.scrollHeight-window.innerHeight;if(over>0)p.style.maxHeight=Math.max(140,p.clientHeight-over-4)+'px'}
+document.getElementById('setbtn').addEventListener('click',()=>setTimeout(fitSettings,0));window.addEventListener('resize',()=>setTimeout(fitSettings,50));
 document.getElementById('style').addEventListener('click',e=>{const o=Mood.toggle();e.target.textContent=o?'Style: soft glow':'Style: classic'});
 const Cloud=(function(){
   const btn=document.getElementById('cloud');let mode='off',url='https://lully-relay.jdustinstone.workers.dev',pass='',story=[],busy=false,queued=null;
@@ -1829,7 +1834,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=51;let busy=0;
+(function(){const V=52;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
