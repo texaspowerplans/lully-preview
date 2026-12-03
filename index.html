@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v70 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v71 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -1858,7 +1858,9 @@ scBtn.addEventListener('click',playShowcase);
    const d=Math.max(3,startIn||3);Blanket.quiet((d+200)*1000);Blanket.raw(new Uint8Array([83,80,d,0]));
    window.__remoteReply=r=>{if(r==='playing'){window.__remoteReply=null;showHit('The blanket is playing its saved show')}
      if(r==='noshow'){window.__remoteReply=null;Blanket.quiet(0);Blanket.ctl({cmd:'stop'});alert('The blanket has no saved show yet. Open Settings → Blanket show → Save Showcase to blanket, keep the app open until it says Saved ✓, then try again.')}};
-   setTimeout(()=>{if(window.__remoteReply){window.__remoteReply=null;showHit('The blanket did not confirm the show. Check the Blanket button says firmware 2.1.')}},4000);
+   // messages can get lost on the way: ask again (keeping the same start time) if the blanket hasn't answered
+   const t0=Date.now();[1500,3000].forEach(ms=>setTimeout(()=>{if(!window.__remoteReply)return;const left=Math.round((t0+d*1000-Date.now())/1000);if(left>=1)Blanket.raw(new Uint8Array([83,80,left,0]))},ms));
+   setTimeout(()=>{if(window.__remoteReply){window.__remoteReply=null;Blanket.quiet(0);showHit('No answer from the blanket. Press its BOOT button once: if the show plays, it is saved and the messages are getting lost.')}},4500);
    waitingAck=true;Blanket.ctl({cmd:'narrate',pace:info.pace||'relaxed',at:Date.now()+d*1000+150});
    showHit('Blanket show starts in '+d+' s');setTimeout(()=>{if(waitingAck){waitingAck=false;showHit('No narrator answered. On the computer, open Lully, turn on “This device plays the narrator”, and try again.')}},3000)});
  document.getElementById('showstop').addEventListener('click',()=>Blanket.ctl({cmd:'stop'}));}
@@ -2093,7 +2095,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=70;let busy=0;
+(function(){const V=71;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
