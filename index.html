@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v56 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v57 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -94,6 +94,12 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="pacebtn" class="ghost chip">Pace: relaxed</button>
       <button id="fxmode" class="ghost chip" style="display:none">Effects: off</button>
     </div></div>
+     <div class="grp"><h3>Blanket show (plays without the phone)</h3><div class="row">
+      <button id="showsave" class="ghost chip">Save Showcase to blanket</button>
+      <button id="showplay" class="ghost chip">Play on blanket in 5 s</button>
+      <button id="showloop" class="ghost chip">Loop: off</button>
+      <button id="showstop" class="ghost chip">Stop show</button>
+     </div><div id="shownote" style="font-size:12.5px;opacity:.75;padding:6px 2px 0">Needs blanket firmware 2.1. Save once (about 2 minutes), then play it any time, even with the app closed. You can also press the BOOT button on the ESP32 to play it.</div></div>
      <div class="grp"><h3>Version</h3><div style="font-size:13px;opacity:.8;padding:4px 2px 8px">Lully 2.0: the blanket draws flicker, twinkle, rain, snow, sparkles and lightning itself (needs blanket firmware 2.0). <a href="v1/" style="color:#ffcf8a">Open Lully 1 (classic)</a></div></div>
   </div>
   <div class="row"><form id="typed"><input id="line" placeholder="Or type a line" autocomplete="off"><button class="ghost">Go</button></form></div>
@@ -890,6 +896,16 @@ const EspSim=(function(){
     if(flashA>.003){for(let i=0;i<N;i++)add(i,flashC,flashA);flashA*=Math.exp(-dt/flashTau)}}
   return{apply,event};
 })();
+// ---- Recorder: captures the Showcase as the blanket sees it (pictures 4 times a second + its own animations) ----
+const LullyRec={on:false,t0:0,k:0,frames:[],events:[],lastAm:'',
+  start(){this.on=true;this.t0=performance.now();this.k=0;this.frames=[];this.events=[];this.lastAm=''},
+  frame(out,now){if(!this.on||out.length!==602)return;while(now-this.t0>=this.k*250){this.frames.push(out.slice(2));this.k++}},
+  ev(bytes,now){if(this.on&&this.events.length<4000)this.events.push([Math.round(now-this.t0),bytes.slice()])},
+  build(){const F=this.frames.length,E=this.events.length,b=new Uint8Array(8+F*600+E*24);b.set([76,83,49,4,F&255,F>>8,E&255,E>>8]);
+    this.frames.forEach((f,i)=>b.set(f,8+i*600));
+    this.events.forEach(([t,m],i)=>{const o=8+F*600+i*24;b[o]=t&255;b[o+1]=(t>>8)&255;b[o+2]=(t>>16)&255;b[o+3]=(t>>>24)&255;const L=Math.min(19,m.length);b[o+4]=L;b.set(m.slice(0,L),o+5)});return b},
+  done:null};
+window.LullyRec=LullyRec;
 const Blanket=(function(){
   const btn=document.getElementById('blanket');let client=null,code='',topic='',lastSend=0,ok=false;
   try{code=localStorage.getItem('lullyBlanket')||''}catch(e){}
@@ -902,9 +918,9 @@ const Blanket=(function(){
     if(client)try{client.end(true)}catch(e){}
     topic='lully/'+code+'/frame';
     client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:'lully-app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:2000,connectTimeout:8000});
-    client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
+    client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
-    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/reply')){if(api.onReply)api.onReply(String(m));return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
       fwv=on?v:0;const was=offload;offload=on&&v>=2;if(offload&&!was){mapSig='';lastAm='';lastSp=0}
       label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · Lully '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
     client.on('close',()=>{ok=false;offload=false;label('Blanket: reconnecting…')});
@@ -930,12 +946,13 @@ const Blanket=(function(){
       if(sig!==mapSig&&n===200){const mp=new Uint8Array(2+n*2);mp[0]=77;mp[1]=80;for(let i=0;i<n;i++){const p=LedMap.pos(i);mp[2+i*2]=Math.round(Math.max(0,Math.min(1,p[0]))*255);mp[3+i*2]=Math.round(Math.max(0,Math.min(1,p[1]))*255)}
         try{client.publish(topic,mp);client.publish(topic,new Uint8Array([87,67,Math.round(CAP/3)]));mapSig=sig}catch(e){}}
       const A=ambient,q=v=>Math.round(Math.round(Math.max(0,Math.min(1,v))*20)/20*255),am=new Uint8Array([65,77,q(A.flick),q(A.twinkle),q(A.rain),q(A.snow),q(A.flies),q(A.sparkle),A.twC[0]|0,A.twC[1]|0,A.twC[2]|0,A.rainC[0]|0,A.rainC[1]|0,A.rainC[2]|0,0,0,0,0]);
-      const ak=am.join(',');if(ak!==lastAm||now-lastAmAt>1500){lastAm=ak;lastAmAt=now;try{client.publish(topic,am)}catch(e){}}}
+      const ak=am.join(',');if(LullyRec.on&&ak!==LullyRec.lastAm){LullyRec.lastAm=ak;LullyRec.ev(am,now)}if(ak!==lastAm||now-lastAmAt>1500){lastAm=ak;lastAmAt=now;try{client.publish(topic,am)}catch(e){}}}
     if(out.length!==2+n*3)out=new Uint8Array(2+n*3);
     if(Calib.on()){Calib.rawFrame(out);out[0]=82;out[1]=87}   // same message type as normal scenes (proven to work)
     else{out[0]=82;out[1]=87;for(let i=0;i<n;i++){const p=LedMap.pos(i);samplePic(buf,p[0],p[1],out,2+i*3)}}
     // the middle of the blanket is farthest from the power wires: full white there drops out, so cap each LED's total (r+g+b) at about half of full white
     for(let i=0;i<n;i++){const o=2+i*3,t=out[o]+out[o+1]+out[o+2];if(t>CAP){const f=CAP/t;out[o]=out[o]*f;out[o+1]=out[o+1]*f;out[o+2]=out[o+2]*f}}
+    LullyRec.frame(out,now);
     // only the copy of Lully on screen drives the blanket; a background Safari tab or app stays quiet
     if(document.hidden)return;
     // an unchanged picture is re-sent once a second (keeps the blanket awake) instead of 10 times a second
@@ -943,11 +960,12 @@ const Blanket=(function(){
     sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
-  function event(type,x,y,col,a,size,dur,count){if(!ok||!offload||document.hidden)return;
+  function event(type,x,y,col,a,size,dur,count){if(!LullyRec.on&&(!ok||!offload||document.hidden))return;
     const c=v=>Math.max(0,Math.min(255,Math.round(v)));
     const e=new Uint8Array([69,86,type,c(x*255),c(y*255),c(col[0]),c(col[1]),c(col[2]),c(a*255),type===4?c(count||1):c((size||0)*100),type===1?c((dur||.18)*100):c((dur||1)*50),0]);
-    try{client.publish(topic,e)}catch(err){}}
-  const api={send,event,version:()=>fwv,on:()=>ok,power(on){if(ok)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
+    LullyRec.ev(e,performance.now());try{client.publish(topic,e)}catch(err){}}
+  function raw(bytes){if(ok)try{client.publish(topic,bytes)}catch(e){}}
+  const api={send,event,raw,onReply:null,version:()=>fwv,on:()=>ok,power(on){if(ok)try{client.publish(topic,new Uint8Array([112,119,on?49:48]))}catch(e){}},spacing(n){if(ok)try{client.publish(topic,new Uint8Array([115,112,n]))}catch(e){}}};window.LullyBlanket=api;return api;
 })();
 // ---- Cloud AI painter (optional): each finished sentence's TEXT (never audio) goes to a private relay.
 // Claude imagines the scene and writes a tiny light-painting program for the 16x20 grid; it runs sandboxed in a Web Worker.
@@ -1694,11 +1712,11 @@ function playShowcase(){
   const plan=sents.map((s,i)=>{const ws=[];s.replace(/\S+/g,(m,j)=>{ws.push({w:m,at:j});return m});return{s,ws,next:0,boundary:false,cut:SC_CUTS.has(i)}});
   const feedTo=(p,ch)=>{if(p.cut&&p.next===0&&p.ws.length&&p.ws[0].at<=ch){p.cut=false;sceneCut()}while(p.next<p.ws.length&&p.ws[p.next].at<=ch)scFeed(p.ws[p.next++].w)};
   const flush=p=>feedTo(p,1e9);
-  const finish=()=>{if(!sc||sc.ended)return;sc.ended=true;plan.forEach(flush);const me=sc;setTimeout(()=>{if(sc===me)stopShowcase()},45000)};
+  const finish=()=>{if(!sc||sc.ended)return;sc.ended=true;plan.forEach(flush);if(LullyRec.on&&LullyRec.done)setTimeout(LullyRec.done,2500);const me=sc;setTimeout(()=>{if(sc===me)stopShowcase()},45000)};
   // the AI narrator: the lights follow the recording's own clock, sentence by sentence
   const N=NARR[pace];
   if(useNarr()&&N.m.length===plan.length){
-    const au=new Audio(N.url);au.preload='auto';sc.audio=au;
+    const au=new Audio(N.url);au.preload='auto';au.muted=LullyRec.on;sc.audio=au;
     au.addEventListener('ended',()=>{if(sc&&sc.audio===au)finish()});
     au.play().catch(()=>{if(sc&&sc.audio===au){sc.audio=null;phone()}});
     sc.timers.push(setInterval(()=>{if(!sc||sc.audio!==au)return;const t=au.currentTime;
@@ -1730,6 +1748,35 @@ function playShowcase(){
   }
 }
 scBtn.addEventListener('click',playShowcase);
+{const note=document.getElementById('shownote'),lb=document.getElementById('showloop');let loop=false,waiting=null;
+ const say=t=>{note.textContent=t};
+ const need21=()=>{if(!Blanket.on()||Blanket.version()<2.1){alert('This needs the blanket online with firmware 2.1 (lully_blanket_2_1.ino). The Blanket button shows the version.');return false}return true};
+ Blanket.onReply=r=>{if(waiting)waiting(r);
+   if(r==='playing')say('Playing on the blanket. You can close the app or switch to the camera.');
+   if(r==='done')say('Show finished.');if(r==='noshow')say('No show saved on the blanket yet. Tap Save Showcase to blanket first.');if(r==='stopped')say('Stopped.')};
+ const ask=(bytes,ms)=>new Promise(res=>{let t=setTimeout(()=>{waiting=null;res('timeout')},ms);waiting=r=>{if(['ready','saved','bad','toobig'].includes(r)||r.startsWith('need')){clearTimeout(t);waiting=null;res(r)}};Blanket.raw(bytes)});
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ async function upload(file){
+   const CH=1000,n=Math.ceil(file.length/CH),T=file.length;
+   say('Sending the show to the blanket… preparing');
+   let r=await ask(new Uint8Array([83,66,T&255,(T>>8)&255,(T>>16)&255,(T>>>24)&255,0,0,0,0,0,0]),25000);
+   if(r!=='ready'){say(r==='toobig'?'The show is too big for the blanket.':'The blanket did not answer. Is it online with firmware 2.1?');return}
+   const sendChunk=async k=>{const d=file.subarray(k*CH,Math.min(T,(k+1)*CH)),m=new Uint8Array(4+d.length);m[0]=83;m[1]=67;m[2]=k&255;m[3]=k>>8;m.set(d,4);Blanket.raw(m);await sleep(45)};
+   let todo=[...Array(n).keys()];
+   for(let round=0;round<6&&todo.length;round++){
+     for(let i=0;i<todo.length;i++){await sendChunk(todo[i]);if(i%10===0)say('Sending the show to the blanket… '+Math.round(100*(i+1)/todo.length)+'%'+(round?' (resending '+todo.length+' missed pieces)':''))}
+     await sleep(800);r=await ask(new Uint8Array([83,69]),8000);
+     if(r==='saved'){say('Saved on the blanket ✓  Tap Play on blanket, or press the BOOT button on the ESP32.');return}
+     if(r.startsWith('need'))todo=r.slice(4).trim().split(/\s+/).map(Number).filter(x=>!isNaN(x));else{say('The blanket did not confirm the show ('+r+'). Try Save again.');return}}
+   say('Some pieces kept getting lost. Try Save again on a stronger Wi-Fi.')}
+ document.getElementById('showsave').addEventListener('click',e=>{e.stopPropagation();if(!need21())return;
+   if(sc)stopShowcase();LullyRec.start();say('Recording the Showcase (silent, about 1½ minutes). Keep the app open…');
+   LullyRec.done=()=>{if(!LullyRec.on)return;LullyRec.on=false;const f=LullyRec.build();if(sc)stopShowcase();say('Recorded '+LullyRec.frames.length+' pictures. Sending…');upload(f)};
+   playShowcase()});
+ document.getElementById('showplay').addEventListener('click',e=>{e.stopPropagation();if(!need21())return;if(sc)stopShowcase();if(running)stopAll();
+   Blanket.raw(new Uint8Array([83,80,5,loop?1:0]));say('Starting on the blanket in 5 seconds. Switch to the camera now.')});
+ lb.addEventListener('click',e=>{e.stopPropagation();loop=!loop;lb.textContent='Loop: '+(loop?'on':'off')});
+ document.getElementById('showstop').addEventListener('click',e=>{e.stopPropagation();Blanket.raw(new Uint8Array([83,83]))});}
 {const sel=document.getElementById('voicesel'),pb=document.getElementById('pacebtn');
  const fill=()=>{const vs=voiceList(),cur=scVoice();sel.innerHTML='';
    {const o=document.createElement('option');o.value='lully';o.textContent='Voice: Lully narrator (AI)';if(useNarr())o.selected=true;sel.append(o)}
@@ -1919,7 +1966,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=56;let busy=0;
+(function(){const V=57;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
