@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully 2.0 · v60 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully 2.0 · v61 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -93,6 +93,8 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="aidemo" class="ghost chip">AI demo</button>
       <select id="voicesel" class="ghost chip" style="max-width:100%"><option>Voice: loading…</option></select>
       <button id="pacebtn" class="ghost chip">Pace: relaxed</button>
+      <button id="startbtn" class="ghost chip">Showcase starts: right away</button>
+      <button id="spkbtn" class="ghost chip">Speaker delay: none</button>
       <button id="fxmode" class="ghost chip" style="display:none">Effects: off</button>
     </div></div>
      <div class="grp"><h3>Blanket show (plays without the phone)</h3><div class="row">
@@ -1719,7 +1721,7 @@ document.getElementById('typed').addEventListener('submit',e=>{
 });
 // ---------- Showcase: a one-minute story, read aloud by the phone, that shows off everything the blanket can do ----------
 const SHOWCASE=`Once upon a time, a little hot air balloon soared through a sunny summer sky full of fluffy white clouds. Below, a meadow bloomed with red, orange, yellow and purple flowers, and butterflies danced. Suddenly a storm rolled in. Thunder! Lightning! Rain came pouring down. Then the sun came out, and a rainbow stretched across the sky. The balloon drifted over the ocean, where waves sparkled and glowing jellyfish swam in the coral reef. Ahead stood a huge volcano. It rumbled, and then it erupted! Red lava shot into the sky. Kaboom! Fireworks exploded in pink, green and gold. That night, under the midnight moon, a million stars began to twinkle. The northern lights danced in green and purple, and fireflies blinked over the dark forest. Snowflakes swirled over the icy mountains. Countdown! Liftoff! A rocket zoomed into space, past planets and a shining comet, faster than warp speed! At last, the balloon floated home to a cozy cottage, warm and glowing by the fireplace.`;
-let sc=null;
+let sc=null,startIn=0,spkDelay=0;try{startIn=+(localStorage.getItem('lullyStartIn')||0);spkDelay=+(localStorage.getItem('lullySpk')||0)}catch(e){}
 function sceneCut(){objs.forEach(o=>o.dying=true);clearFx();for(const x in LAYERS)if(layerOn[x])setLayer(x,false)}
 const SC_CUTS=new Set([1,2,6,7,8,13,15,16,19]);   // sentences that start a new theme: meadow, storm, rainbow, ocean, volcano, night, snow, rocket, home
 // a natural AI narrator, recorded ahead of time (open-source Kokoro voice), with when each sentence starts and how long it lasts
@@ -1759,10 +1761,17 @@ function playShowcase(){
   const N=NARR[pace];
   if(useNarr()&&N.m.length===plan.length){
     const au=new Audio(N.url);au.preload='auto';au.muted=LullyRec.on;sc.audio=au;
-    au.addEventListener('ended',()=>{if(sc&&sc.audio===au)finish()});
-    au.play().catch(()=>{if(sc&&sc.audio===au){sc.audio=null;phone()}});
-    sc.timers.push(setInterval(()=>{if(!sc||sc.audio!==au)return;const t=au.currentTime;
-      plan.forEach((p,i)=>{const [at,dur]=N.m[i];if(t>=at)feedTo(p,(t-at)/dur*p.s.length)})},50));
+    // a wireless speaker (Sonos, AirPlay, Bluetooth) plays late: the lights wait the same amount
+    const spk=LullyRec.on?0:spkDelay,wait=LullyRec.on?0:startIn;let endedAt=0;
+    au.addEventListener('ended',()=>{endedAt=performance.now()});
+    const go=()=>au.play().catch(()=>{if(sc&&sc.audio===au){sc.audio=null;phone()}});
+    if(wait){const me=sc;au.muted=true;au.play().then(()=>{au.pause();au.currentTime=0;au.muted=false}).catch(()=>{});setDark(true,'Starting in '+wait+' seconds…');
+      let left=wait;const cd=setInterval(()=>{left--;if(!sc||sc!==me){clearInterval(cd);return}if(left>0)showHit('Starting in '+left+'…');else{clearInterval(cd);au.currentTime=0;go()}},1000);sc.timers.push(cd)}
+    else go();
+    sc.timers.push(setInterval(()=>{if(!sc||sc.audio!==au)return;if(au.paused&&!endedAt)return;
+      const t=(endedAt?au.duration+(performance.now()-endedAt)/1000:au.currentTime)-spk;
+      plan.forEach((p,i)=>{const [at,dur]=N.m[i];if(t>=at)feedTo(p,(t-at)/dur*p.s.length)});
+      if(endedAt&&t>au.duration)finish()},50));
     return}
   phone();
   function phone(){
@@ -1790,6 +1799,10 @@ function playShowcase(){
   }
 }
 scBtn.addEventListener('click',playShowcase);
+{const sb=document.getElementById('startbtn'),kb=document.getElementById('spkbtn');
+ const lab=()=>{sb.textContent='Showcase starts: '+(startIn?'in '+startIn+' s':'right away');kb.textContent='Speaker delay: '+(spkDelay?spkDelay+' s':'none')};lab();
+ sb.addEventListener('click',e=>{e.stopPropagation();startIn=startIn===0?10:startIn===10?20:0;try{localStorage.setItem('lullyStartIn',startIn)}catch(e){}lab()});
+ kb.addEventListener('click',e=>{e.stopPropagation();const L=[0,.5,1,1.5,2,2.5,3,4];spkDelay=L[(L.indexOf(spkDelay)+1)%L.length];try{localStorage.setItem('lullySpk',spkDelay)}catch(e){}lab()})}
 {const note=document.getElementById('shownote'),lb=document.getElementById('showloop');let loop=false,waiting=null;
  const say=t=>{note.textContent=t};
  const need21=()=>{if(!Blanket.on()||Blanket.version()<2.1){alert('This needs the blanket online with firmware 2.1 (lully_blanket_2_1.ino). The Blanket button shows the version.');return false}return true};
@@ -2008,7 +2021,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=60;let busy=0;
+(function(){const V=61;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
