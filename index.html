@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v72 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v73 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -937,7 +937,7 @@ const Blanket=(function(){
     client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');client.subscribe('lully/'+code+'/map');client.subscribe('lully/'+code+'/owner');client.subscribe('lully/'+code+'/ctl');client.subscribe('lully/'+code+'/show');gotMap=false;ownerSeen=null;
       setTimeout(()=>{if(!ok)return;let narr=false;try{narr=localStorage.getItem('lullyNarrator')==='1'}catch(e){}if((ownerSeen===null||ownerSeen===devId)&&!narr)takeOver(true);else if(ownerSeen===null&&narr)goStandby('the other device')},1500);setTimeout(()=>{if(ok&&!gotMap&&(LedMap.ts()||Object.keys(LedMap.anchors()).length||LedMap.start()!=='tl'))publishMap()},3000);try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
-    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const tn=performance.now();if(lastEcho)maxGap=Math.max(maxGap,tn-lastEcho);lastEcho=tn;if(!sentH.has(fh(m)))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const h=fh(m),st=sentAt.get(h);if(st!=null){maxGap=Math.max(maxGap,performance.now()-st);sentAt.delete(h)}if(!sentH.has(h))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
       if(t.endsWith('/ctl')){try{const c=JSON.parse(String(m));if(c.dev!==devId&&api.onCtl)api.onCtl(c)}catch(e){}return}
       if(t.endsWith('/show')){try{api.showInfo=JSON.parse(String(m))}catch(e){}return}
       if(t.endsWith('/owner')){try{const o=JSON.parse(String(m));ownerSeen=o.id;if(o.id&&o.id!==devId)goStandby(o.name);else if(o.id===devId&&standby){standby=false;ownerLabel()}}catch(e){}return}
@@ -953,12 +953,12 @@ const Blanket=(function(){
     const c=prompt('Pairing code from the ESP32 setup page:',code||'lully-');if(!c)return;code=c.trim();try{localStorage.setItem('lullyBlanket',code)}catch(e){}connect();
   });
   if(code)connect();
-  let lastEcho=0,maxGap=0,askedShow=false;
+  let maxGap=0,askedShow=false;const sentAt=new Map();
   const CAP=350;let fwv=0,mapSig='',lastAm='',lastAmAt=0;let lastSp=0,lastSig=0,lastFull=0,echoN=0,foreignN=0,foreignAt=0;const sentH=new Set(),sentQ=[];
   // quick fingerprint of a frame, so the app can tell its own frames from frames sent by another open copy of Lully
   function fh(a){let h=2166136261;for(let i=0;i<a.length;i+=3)h=Math.imul(h^a[i]^(a[i+1]<<8)^(a[i+2]<<16),16777619);return h>>>0}
   setInterval(()=>{if(foreignN>2)foreignAt=performance.now();window.LullyLink={echo:echoN,foreign:foreignN,other:performance.now()-foreignAt<5000,gap:maxGap};
-    if(ok&&fwv)btn.textContent='Blanket: '+code+' ✓ online · firmware '+fwv.toFixed(1)+' · relay '+(maxGap>700?'slow ('+(maxGap/1000).toFixed(1)+' s gaps)':'smooth');echoN=0;foreignN=0;maxGap=0},1000);
+    if(ok&&fwv)btn.textContent='Blanket: '+code+' ✓ online · firmware '+fwv.toFixed(1)+' · relay '+(maxGap>600?'slow ('+(maxGap/1000).toFixed(1)+' s delay)':'smooth');echoN=0;foreignN=0;maxGap=0},1000);
   function send(buf,now){
     if(!ok||standby||quietUntil>now||now-lastSend<(offload?200:100))return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
@@ -981,7 +981,7 @@ const Blanket=(function(){
     if(document.hidden&&!playingHere)return;
     // an unchanged picture is re-sent once a second (keeps the blanket awake) instead of 10 times a second
     const h=fh(out);if(h===lastSig&&now-lastFull<1000)return;lastSig=h;lastFull=now;
-    sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());
+    sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());sentAt.set(h,now);if(sentAt.size>80)sentAt.delete(sentAt.keys().next().value);
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
   function event(type,x,y,col,a,size,dur,count){if(!LullyRec.on&&(!ok||standby||!offload||document.hidden))return;
@@ -2098,7 +2098,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=72;let busy=0;
+(function(){const V=73;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
