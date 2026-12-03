@@ -49,7 +49,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully blanket preview v54 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully blanket preview v55 · 50 × 60 in</small><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -937,10 +937,16 @@ const mbBtn=document.getElementById('mbright'),mbLab=()=>mbBtn.textContent='Brig
 mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{localStorage.setItem('lullyMB',mbI)}catch(e){}mbLab()});
 const ledN=document.getElementById('ledn');ledN.textContent='LEDs: '+LedMap.n();
 ledN.addEventListener('click',()=>{const v=prompt('How many LEDs are on the blanket?',LedMap.n());if(v&&+v>0){LedMap.setN(+v);ledN.textContent='LEDs: '+LedMap.n()}});
-{const pb=document.getElementById('powerbtn');pb.addEventListener('click',()=>{powerOff=!powerOff;
-  if(powerOff){if(running)stopAll();stopDemo();if(typeof sc!=='undefined'&&sc)stopShowcase()}
-  pb.textContent=powerOff?'⏻ On':'⏻ Off';pb.setAttribute('aria-label',powerOff?'Turn the blanket on':'Turn the blanket off');
-  if(window.LullyBlanket&&window.LullyBlanket.power)window.LullyBlanket.power(!powerOff);showHit(powerOff?'Blanket off':'Blanket on')})}
+// ⏻ Off: the blanket goes dark and waits. The next words (reading, a demo, the Showcase or typing) light it up again with a fresh scene.
+function setDark(d,why){const pb=document.getElementById('powerbtn');if(powerOff===d)return;powerOff=d;
+  pb.textContent=d?'⏻ On':'⏻ Off';pb.setAttribute('aria-label',d?'Turn the blanket on':'Turn the blanket off');
+  if(window.LullyBlanket&&window.LullyBlanket.power)window.LullyBlanket.power(!d);showHit(why||(d?'Blanket off · waiting for the next story':'Blanket on'))}
+{const pb=document.getElementById('powerbtn');pb.addEventListener('click',()=>{
+  if(!powerOff){stopDemo();if(typeof sc!=='undefined'&&sc)stopShowcase();
+    // start fresh: forget the last scene and everything on it
+    objs.forEach(o=>o.dying=true);clearFx();for(const x in LAYERS)if(layerOn[x])setLayer(x,false);for(const x in ev)ev[x]=0;
+    recent.length=0;sentBuf=[];current='calm';target=SCENES.calm;sceneEl.textContent=running?'Listening…':'Ready';finalText='';interim='';render();setDark(true)}
+  else setDark(false)})}
 document.getElementById('setbtn').addEventListener('click',e=>{const p=document.getElementById('settings'),o=p.classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o);e.currentTarget.textContent=o?'Close settings':'Settings'});
 // keep the whole settings panel on screen: if the page is taller than the phone, the panel gets shorter (it scrolls inside)
 function fitSettings(){const p=document.getElementById('settings');if(!p.classList.contains('open'))return;p.style.maxHeight='42vh';
@@ -1164,6 +1170,7 @@ function doFx(f,word){
 function feedWord(raw){
   noteSentenceWord(raw);
   const w=norm(raw);if(!w)return;
+  if(powerOff)setDark(false,'Blanket on · new story');
   if(window.Glimmer)window.Glimmer.word(w);
   noteWord(w);
   const now=performance.now(),pair=prevWord+' '+w;prevWord=w;
@@ -1846,7 +1853,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=54;let busy=0;
+(function(){const V=55;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
