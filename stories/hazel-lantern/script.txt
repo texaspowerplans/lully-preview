@@ -1,0 +1,32 @@
+title: Hazel and the Firefly Lantern
+slot: 1
+author: Lully
+
+# How this file works
+# Lines starting with # are notes and are ignored. The header lines above (title, slot, author) describe the story.
+# Light cues go in [square brackets] and fire the moment the narrator starts the next word.
+# Several cues can share one bracket, separated by semicolons.
+#   [scene NAME]  or  [scene NAME slow]   the background place: sunset, forest, night, cozy, sleep, snow, ocean, sunny, magic, ...
+#   [+LAYER] / [-LAYER]                   weather drawn on top: rain, storm, snowfall, wind, fog, fireflies, aurora, rainbow, magic, fireworks
+#   [fx ID] / [-fx ID]                    an effect from the library: lantern, moonrise, shootingstar, sunbeams, candle, wish, ...
+#   [thing WORDS] / [-thing NAME]         draw something described in words: "a glowing hearth", "a few golden leaves"
+#   [flash] [lightning] [sparkle] [splash] one-off moments
+#   [clear]                               remove everything on top of the background
+
+[scene sunset slow] Far away, on top of Willow Hill, a little hedgehog named Hazel sat in the long grass and watched the sun go down. The sky turned orange, then pink, then a soft, sleepy purple. "Time to go home," Hazel yawned, and she picked up her little glass lantern. It was empty, because Hazel had forgotten to bring a candle.
+
+[scene forest slow] She padded down the hill and into the quiet forest. The tall trees whispered [+wind] in the evening breeze, and [thing a few golden leaves] a few golden leaves twirled down around her. Hazel walked, and walked, and the forest grew darker, [scene night slow; -wind; -thing leaf] and darker, until she could hardly see her own little feet.
+
+"Oh dear," said Hazel. "Which way is home?"
+
+Just then, [thing one small blinking green light] a tiny light blinked beside her. Blink. Blink. "Hello," said a firefly named Flicker. "You look lost. Would you like some help?" Flicker whistled, and [+fireflies] all around them, hundreds of fireflies began to glow, like little green stars floating in the trees. Flicker flew inside Hazel's lantern, and [fx lantern] the lantern glowed warm and golden. "Follow the lights," said Flicker.
+
+So Hazel followed. Soon, [+rain] a gentle rain began to fall. Pitter, patter, pitter, patter. Far away, [flash] thunder rumbled softly. Hazel and Flicker tucked themselves under a big mushroom and listened to the rain, until, little by little, [-rain] it stopped.
+
+The clouds drifted apart, and [fx moonrise] the big round moon rose over the trees. The stars came out, one by one. Then [fx shootingstar] a shooting star streaked across the sky. "Make a wish," whispered Flicker. Hazel closed her eyes and wished to be home, warm and safe in her own bed.
+
+When she opened her eyes, there it was: her little round door, under the roots of the old oak tree. [scene cozy slow; -fireflies; -fx lantern; -fx moonrise; -thing light] Inside, Mama Hedgehog had [thing a glowing hearth] a warm fire crackling in the hearth. Hazel had warm milk, and a cookie, and a great big hug.
+
+"Thank you, Flicker," said Hazel. Flicker blinked one last goodnight and flew back to the forest. Hazel snuggled under her softest blanket and watched the fire glow softer, [-thing hearth; scene sleep slow] and softer, and softer.
+
+Goodnight, Hazel. Goodnight, Flicker. Goodnight, little one. The end.

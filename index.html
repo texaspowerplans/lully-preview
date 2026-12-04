@@ -44,12 +44,22 @@ body.full .top,body.full .bottom{display:none}
 #calib{display:none;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;font-size:13.5px}
 body.calibrating #text,body.calibrating #status,body.calibrating #ai{display:none}
 body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:#ffd54a}
+#stories{display:none;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(255,255,255,.05);border-radius:12px;padding:8px 10px 14px}
+#stories.open{display:block}
+.stcard{background:rgba(255,255,255,.06);border-radius:12px;padding:10px;margin:6px 0}
+.sth{font-weight:700;font-size:16px;margin:0 2px 8px}.sts{font-size:12.5px;opacity:.75;padding:6px 2px 0}
+#stnote{font-size:12.5px;opacity:.8;padding:4px 2px}
+#stbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(255,200,120,.12);border-radius:12px;padding:6px 8px}
+#stbar .ti{font-weight:600;font-size:14px;flex:1 1 160px}#stbar .tm{font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}#stbar .st{flex-basis:100%;font-size:12.5px;opacity:.8}
+#strec{display:none;position:fixed;inset:0;z-index:50;background:#0b0a12;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 16px);gap:14px}
+#strec .ti{font-size:14px;opacity:.7}#strec .big{flex:1;display:flex;align-items:center;font-size:clamp(24px,6.5vw,38px);line-height:1.3;font-weight:600}
+#strec .nx{font-size:15px;opacity:.5;min-height:2.6em}#strec .info{font-size:13px;opacity:.75}#strec button[data-r=go]{min-height:64px;font-size:20px}
 #warn{display:none;background:rgba(255,90,95,.18);padding:10px 12px;border-radius:10px;font-size:14px}
 </style>
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v73 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v74 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -62,9 +72,12 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
     <button id="go">Start listening</button>
     <button id="demo" class="ghost">Demo</button>
     <button id="showcase" class="ghost">Showcase</button>
+    <button id="storiesbtn" class="ghost">Stories</button>
     <button id="setbtn" class="ghost" aria-expanded="false">Settings</button>
     <button id="powerbtn" class="ghost" aria-label="Turn the blanket off">⏻ Off</button>
   </div>
+  <div id="stbar"><button class="ghost chip" data-a="pp">⏸</button><button class="ghost chip" data-a="back">⟲ 10 s</button><button class="ghost chip" data-a="stop">■ Stop</button><span class="ti"></span><span class="tm"></span><span class="st"></span></div>
+  <div id="stories"><div id="stlist"></div><div id="stnote">Stories are read by a narrator on this phone while the blanket plays the lights written for them.</div></div>
   <div id="settings">
     <div class="grp"><h3>Look</h3><div class="row">
       <button id="vivid" class="ghost chip">Showcase look: off</button>
@@ -108,6 +121,9 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
   </div>
   <div class="row"><form id="typed"><input id="line" placeholder="Or type a line" autocomplete="off"><button class="ghost">Go</button></form></div>
 </div>
+<div id="strec"><div class="ti"></div><div class="info"></div><div class="big"></div><div class="nx"></div>
+  <div class="row"><button data-r="go" style="flex:1">● Start</button></div>
+  <div class="row"><button class="ghost chip" data-r="redo">Start over</button><button class="ghost chip" data-r="cancel">Cancel</button></div></div>
 <script>
 {
 // ======================================================================
@@ -373,7 +389,7 @@ function frameBody(now){
     const ke=1-Math.exp(-dt/.7);let M=1;
     for(let q=0;q<N*3;q++){const v=buf[q];dEma[q]+=(v-dEma[q])*ke;let d=(v-dEma[q])*1.5;d=d>140?140:d<-140?-140:d;const w=v+d;buf[q]=w<0?0:w;if(buf[q]>M)M=buf[q]}
     for(let q=0;q<N*3;q++)buf[q]=M*Math.pow(buf[q]/M,1.3)}
-  if(window.Glimmer)window.Glimmer.render(buf,now,dt);
+  if(window.Glimmer&&!window.__lullyStory)window.Glimmer.render(buf,now,dt);
   if(offload){   // what the blanket should animate by itself right now
     const ms=Mood.on()?Mood.state():null,mm=ms&&ms.motif;
     const twC=mm==='star'?[255,245,215]:cur.starC||[255,250,220];
@@ -414,7 +430,7 @@ function frameBody(now){
 }
 requestAnimationFrame(frame);
 // browsers stop drawing a hidden page; if this copy is playing the Showcase out loud, keep the blanket going anyway
-setInterval(()=>{if(document.hidden&&typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused){const t=performance.now();try{frameBody(t)}catch(e){}}},100);
+setInterval(()=>{if(document.hidden&&((typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused)||window.__lullyStoryPlaying)){const t=performance.now();try{frameBody(t)}catch(e){}}},100);
 {const db=document.getElementById('drama');const lab=()=>db.textContent=drama?'Contrast: bold':'Contrast: soft';lab();db.addEventListener('click',()=>{drama=drama?0:1;try{localStorage.setItem('lullyDrama',drama)}catch(e){}lab();showHit(db.textContent)})}
 const DIFF=[{l:'Diffusion: plush',h:.15,sig:1.1},{l:'Diffusion: thin sheet',h:.6,sig:.6},{l:'Diffusion: perfect',h:0,sig:1.8}];let diffI=0;
 // LED spacing preview. Inches between LEDs; 0 = smooth (the picture as designed). The blanket strip gets "every Nth LED" (strip has 4 LEDs per inch).
@@ -963,7 +979,7 @@ const Blanket=(function(){
     if(!ok||standby||quietUntil>now||now-lastSend<(offload?200:100))return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
     if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]))}catch(e){}}
-    if(offload&&(!document.hidden||(typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused))){
+    if(offload&&(!document.hidden||window.__lullyStoryPlaying||(typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused))){
       // Lully 2.0 blanket: where every LED sits (once, and again after calibration), the white limit, and what to animate
       const sig=n+':'+LedMap.start()+':'+JSON.stringify(LedMap.anchors());
       if(sig!==mapSig&&n===200){const mp=new Uint8Array(2+n*2);mp[0]=77;mp[1]=80;for(let i=0;i<n;i++){const p=LedMap.pos(i);mp[2+i*2]=Math.round(Math.max(0,Math.min(1,p[0]))*255);mp[3+i*2]=Math.round(Math.max(0,Math.min(1,p[1]))*255)}
@@ -977,14 +993,14 @@ const Blanket=(function(){
     for(let i=0;i<n;i++){const o=2+i*3,t=out[o]+out[o+1]+out[o+2];if(t>CAP){const f=CAP/t;out[o]=out[o]*f;out[o+1]=out[o+1]*f;out[o+2]=out[o+2]*f}}
     LullyRec.frame(out,now);
     // only the copy of Lully on screen drives the blanket (a background tab stays quiet), unless it is the one playing the Showcase
-    const playingHere=typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused;
+    const playingHere=(typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused)||!!window.__lullyStoryPlaying;
     if(document.hidden&&!playingHere)return;
     // an unchanged picture is re-sent once a second (keeps the blanket awake) instead of 10 times a second
     const h=fh(out);if(h===lastSig&&now-lastFull<1000)return;lastSig=h;lastFull=now;
     sentH.add(h);sentQ.push(h);if(sentQ.length>60)sentH.delete(sentQ.shift());sentAt.set(h,now);if(sentAt.size>80)sentAt.delete(sentAt.keys().next().value);
     try{client.publish(topic,out,{qos:0})}catch(e){}
   }
-  function event(type,x,y,col,a,size,dur,count){if(!LullyRec.on&&(!ok||standby||!offload||document.hidden))return;
+  function event(type,x,y,col,a,size,dur,count){if(!LullyRec.on&&(!ok||standby||!offload||(document.hidden&&!window.__lullyStoryPlaying)||quietUntil>performance.now()))return;
     const c=v=>Math.max(0,Math.min(255,Math.round(v)));
     const e=new Uint8Array([69,86,type,c(x*255),c(y*255),c(col[0]),c(col[1]),c(col[2]),c(a*255),type===4?c(count||1):c((size||0)*100),type===1?c((dur||.18)*100):c((dur||1)*50),0]);
     LullyRec.ev(e,performance.now());try{client.publish(topic,e)}catch(err){}}
@@ -1916,6 +1932,238 @@ scBtn.addEventListener('click',playShowcase);
  sel.addEventListener('change',()=>{voicePick=sel.value;try{localStorage.setItem('lullyVoice',voicePick)}catch(e){}sample()});
  pb.textContent=PACES[pace].l;
  pb.addEventListener('click',e=>{e.stopPropagation();pace=pace==='brisk'?'relaxed':pace==='relaxed'?'slow':'brisk';try{localStorage.setItem('lullyPace',pace)}catch(e){}pb.textContent=PACES[pace].l;sample()});}
+// ---------- Lully stories: written stories with hand-placed light cues, read by a narrator (AI or a parent's own voice) ----------
+// A story is stories/<id>/story.json: its paragraphs with [cues] written into the text, plus narrations that give the time
+// of every spoken word. Cues fire when the narrator reaches the word after them, so any narration re-times every cue.
+// Lights: with blanket firmware 2.2 the story's light track is loaded onto the blanket once ("Load lights onto blanket");
+// then the phone only plays the narrator and keeps the blanket's clock in step. Otherwise the phone streams the lights live.
+const Stories=(function(){
+  const TRACK_V=1;   // raise when the way light tracks are recorded changes, so blankets get a fresh copy
+  const panel=document.getElementById('stories'),list=document.getElementById('stlist'),note=document.getElementById('stnote'),bar=document.getElementById('stbar');
+  const say=t=>{note.textContent=t};
+  let lib=[],boardList=null,boardNtp=null,P=null,prev=null,waitR=null,busy=false;
+  const held={layers:new Set(),fx:new Set()};
+  const fnv=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(16).padStart(8,'0')};
+  const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+  // ---- the script: spoken words, and cues pinned to the word after them ----
+  function parse(st){
+    const words=[],cues=[],sents=[];
+    st.paras.forEach((p,pi)=>{const re=/\[([^\]]*)\]|([^\s\[]+)/g;let m;
+      while((m=re.exec(p)))if(m[1]!=null)m[1].split(';').map(x=>x.trim()).filter(Boolean).forEach(c=>cues.push({w:words.length,c}));else words.push({t:m[2],p:pi})});
+    let s0=0;words.forEach((w,i)=>{if(i===words.length-1||words[i+1].p!==w.p||/[.!?]["”’']?$/.test(w.t)){sents.push([s0,i]);s0=i+1}});
+    return{words,cues,sents};
+  }
+  function timeline(st,narr){const pr=parse(st),W=narr.words,end=W.length?W[W.length-1][1]:0;
+    const cues=pr.cues.map((c,i)=>({t:c.w<W.length?W[c.w][0]:end+.5,c:c.c,i})).sort((a,b)=>a.t-b.t||a.i-b.i);
+    return{...pr,cues,W,dur:narr.dur||end+2}}
+  const hashOf=(st,narr)=>fnv(JSON.stringify([TRACK_V,st.id,st.paras,narr.id,narr.words,LedMap.n(),LedMap.ts(),LedMap.start()]));
+  // ---- parent recordings live only on this phone (IndexedDB) ----
+  const DB=(function(){let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('lully-stories',1);r.onupgradeneeded=()=>r.result.createObjectStore('voices',{keyPath:'key'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+    const tx=async(mode,f)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction('voices',mode),s=t.objectStore('voices'),r=f(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})};
+    return{all:()=>tx('readonly',s=>s.getAll()),put:v=>tx('readwrite',s=>s.put(v)),del:k=>tx('readwrite',s=>s.delete(k))}})();
+  async function narrationsOf(st){const out=st.narrations.slice();
+    try{for(const v of await DB.all())if(v.story===st.id)out.push({id:v.id,label:v.label,dur:v.dur,words:v.words,blob:v.blob,key:v.key,mine:true})}catch(e){}
+    return out}
+  // ---- the light engine under the story's control (nothing is guessed from the words) ----
+  function enter(){
+    if(typeof sc!=='undefined'&&sc)stopShowcase();if(running)stopAll();stopDemo();
+    if(prev)return;prev={mood:Mood.on(),fx:effectsMode,react,sys:sceneSys};
+    if(Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: classic'}
+    effectsMode='full';react='lively';applyReact();sceneSys='recipe';window.__lullyStory=true;
+    if(powerOff)setDark(false,'Blanket on · story');reset()}
+  function leave(){if(!prev)return;const p=prev;prev=null;window.__lullyStory=false;window.__lullyStoryPlaying=false;reset();
+    if(p.mood&&!Mood.on()){Mood.toggle();document.getElementById('style').textContent='Style: soft glow'}
+    effectsMode=p.fx;react=p.react;sceneSys=p.sys;applyReact();if(effectsMode==='off')clearFx();setScene('calm','Story finished',true)}
+  function reset(){held.layers.clear();held.fx.clear();clearFx();for(const x in LAYERS){lev[x]=0;setLayer(x,false)}for(const x in ev)ev[x]=0;for(const x in story)story[x]=0;
+    for(const k in fxev)fxev[k]=0;objs.length=0;idleTarget=0;setScene('calm','📖',true);renderLayers()}
+  const ONESHOT=/^(flash|lightning|sparkle|splash)$/;
+  function cue(c,late){
+    const a=c.trim().split(/\s+/),v=a[0].toLowerCase(),rest=a.slice(1).join(' ');
+    if(late>1.5&&(ONESHOT.test(v)||(v==='fx'&&FXI[a[1]]&&!FXI[a[1]].hold)))return;   // a moment that already passed (after skipping back)
+    if(v==='scene'){if(SCENES[a[1]]){setScene(a[1],'📖 '+SCENES[a[1]].name,a[2]==='slow');sceneSince=performance.now()}else console.warn('Story cue: no scene',a[1])}
+    else if(v==='fx'){const id=a[1];if(!FXI[id]){console.warn('Story cue: no effect',id);return}fxev[id]=CAP;startFx(id,'📖 '+FXI[id].name);if(FXI[id].hold)held.fx.add(id)}
+    else if(v==='-fx'){const id=a[1],x=active.get(id);if(x)x.until=0;fxev[id]=0;held.fx.delete(id);renderLayers()}
+    else if(v==='thing'){parseSentence(rest.split(/\s+/),true)}
+    else if(v==='-thing'){for(const o of objs)if(o.name===a[1]||o.name===a[1].replace(/s$/,''))o.dying=true;renderLayers()}
+    else if(v[0]==='+'||v[0]==='-'){const k=v.slice(1),on=v[0]==='+';if(!LAYERS[k]){console.warn('Story cue: no layer',k);return}
+      lev[k]=on?CAP:0;setLayer(k,on,'📖 '+(on?'+ ':'− ')+LAYERS[k]);if(on)held.layers.add(k);else held.layers.delete(k)}
+    else if(v==='flash')flash([220,228,255],.4);
+    else if(v==='lightning')lightning(.9);
+    else if(v==='sparkle')burst(40);
+    else if(v==='splash')ripple(COLS/2,ROWS/2,[80,190,255],14,3,1);
+    else if(v==='clear'){sceneCut();held.layers.clear();held.fx.clear()}
+    else console.warn('Story cue not understood:',c)}
+  function keepAlive(){const now=performance.now();lastCue=now;idleTarget=0;
+    for(const k of held.layers){lev[k]=CAP;if(!layerOn[k])setLayer(k,true)}
+    for(const id of held.fx){fxev[id]=CAP;if(!active.has(id))startFx(id)}}
+  function runTo(pos){   // pos: seconds into the story
+    if(pos<P.last-.3){reset();P.next=0}
+    while(P.next<P.tl.cues.length&&P.tl.cues[P.next].t<=pos){const q=P.tl.cues[P.next++];cue(q.c,pos-q.t)}
+    P.last=pos;keepAlive();readAlong(pos)}
+  // read-along: the sentence being read, spoken words bright
+  function readAlong(pos){const W=P.tl.W;let lo=0,hi=W.length-1,k=-1;while(lo<=hi){const m=(lo+hi)>>1;if(W[m][0]<=pos){k=m;lo=m+1}else hi=m-1}
+    const s=P.tl.sents.find(([a,b])=>k<=b)||P.tl.sents[P.tl.sents.length-1];if(!s)return;const key=s[0]+':'+k;if(key===P.raKey)return;P.raKey=key;
+    const ws=P.tl.words.slice(s[0],s[1]+1).map(w=>w.t),n=Math.max(0,Math.min(ws.length,k-s[0]+1));
+    textEl.innerHTML='';const a=document.createElement('span');a.textContent=ws.slice(0,n).join(' ')+' ';const b=document.createElement('span');b.className='i';b.textContent=ws.slice(n).join(' ');textEl.append(a,b)}
+  // ---- talking to the blanket ----
+  const v22=()=>Blanket.on()&&Blanket.version()>=2.2;
+  function i64(b,o,v){v=Math.round(v);const lo=v%4294967296,hi=Math.floor(v/4294967296);for(let i=0;i<4;i++){b[o+i]=(lo>>>(8*i))&255;b[o+4+i]=(hi>>>(8*i))&255}}
+  function i32(b,o,v){v=Math.round(v)|0;for(let i=0;i<4;i++)b[o+i]=(v>>>(8*i))&255}
+  // "the story is at posMs at exactly this moment (epoch ms)": the relay's delay doesn't matter
+  function sendAt(posMs,epoch){if(!P||P.mode!=='blanket')return;const b=new Uint8Array(24);b[0]=83;b[1]=84;b[2]=P.st.slot;b[3]=0;i64(b,4,epoch);i32(b,12,posMs);i64(b,16,Date.now());Blanket.raw(b)}
+  const heard=()=>P.au.currentTime-(typeof spkDelay==='number'?spkDelay:0);   // what the listener hears right now (wireless speakers play late)
+  function askList(){if(v22())Blanket.raw(new Uint8Array([83,76]))}
+  function onReply(r){if(waitR)waitR(r);
+    if(r.startsWith('list ')){const m={};let ntp=null;r.split(' ').forEach(x=>{const q=x.split(':');if(q.length===3)m[+q[0]]={hash:q[1],size:+q[2]};if(x.startsWith('ntp='))ntp=x==='ntp=1'});boardList=m;boardNtp=ntp;draw()}
+    if(P&&P.mode==='blanket'&&r.startsWith('noshow ')){P.mode='live';Blanket.quiet(0);status('Lights: the blanket lost this story; streaming from this phone')}}
+  {const old=Blanket.onReply;Blanket.onReply=r=>{if(old)old(r);onReply(r)}}
+  const onBlanket=(st,narr)=>v22()&&boardList&&boardList[st.slot]&&boardList[st.slot].hash===hashOf(st,narr);
+  // ---- play a story: the narrator on this phone, the lights on the blanket (or streamed from here) ----
+  function status(t){const e=bar.querySelector('.st');if(e)e.textContent=t}
+  async function play(st,narr){
+    if(P)stop(true);
+    const url=narr.blob?URL.createObjectURL(narr.blob):narr.url;
+    const au=new Audio(url);au.preload='auto';
+    const mode=onBlanket(st,narr)?'blanket':'live';
+    enter();P={st,narr,au,url,tl:timeline(st,narr),next:0,last:-1,mode,timers:[],started:false};const me=P;
+    if(Blanket.on())Blanket.takeOver(true);
+    if(mode==='blanket')Blanket.quiet(36e5);
+    window.__lullyStoryPlaying=true;showBar();closePanel();
+    status(mode==='blanket'?'Lights: playing on the blanket, in step with the narrator':Blanket.on()?'Lights: streamed from this phone (load them onto the blanket for perfect timing)':'Lights: on screen only (blanket not connected)');
+    au.addEventListener('playing',()=>{if(P!==me||!me.started)return;sendAt(heard()*1000,Date.now());playBtn().textContent='⏸'});
+    au.addEventListener('pause',()=>{if(P!==me||!me.started||au.ended)return;playBtn().textContent='▶';if(P.mode==='blanket'){const b=new Uint8Array(7);b[0]=83;b[1]=90;b[2]=st.slot;i32(b,3,heard()*1000);Blanket.raw(b)}});
+    au.addEventListener('seeked',()=>{if(P===me&&!au.paused)sendAt(heard()*1000,Date.now())});
+    au.addEventListener('ended',()=>{if(P===me)P.endedAt=performance.now()});
+    au.addEventListener('error',()=>{if(P===me){say('Could not load the narration audio.');stop()}});
+    // the tap unlocks the sound (iPhone), then narrator and blanket start together a moment later
+    au.muted=true;au.play().then(()=>{if(P===me&&!me.started){au.pause();au.currentTime=0}au.muted=false}).catch(()=>{au.muted=false});
+    const lead=mode==='blanket'?1200:300;
+    if(mode==='blanket')sendAt(0,Date.now()+lead);
+    me.timers.push(setTimeout(()=>{if(P!==me)return;me.started=true;au.muted=false;au.currentTime=0;au.play().catch(()=>{status('Tap ▶ to start the sound');playBtn().textContent='▶'})},lead));
+    me.timers.push(setInterval(()=>{if(P!==me)return;let pos=me.started?heard():-1;
+      if(me.endedAt)pos=au.duration+(performance.now()-me.endedAt)/1000;
+      runTo(pos);time();
+      if(me.endedAt&&pos>me.tl.dur+6)stop()},50));
+    // every couple of seconds: "here is where the narrator is" (the blanket nudges itself if it drifted)
+    me.timers.push(setInterval(()=>{if(P===me&&me.started&&!au.paused&&!me.endedAt)sendAt(heard()*1000,Date.now())},2500));
+    try{if(navigator.mediaSession){navigator.mediaSession.metadata=new MediaMetadata({title:st.title,artist:'Lully · '+narr.label});
+      navigator.mediaSession.setActionHandler('play',()=>{if(P===me)au.play()});navigator.mediaSession.setActionHandler('pause',()=>{if(P===me)au.pause()})}}catch(e){}
+  }
+  function stop(quiet){if(!P)return;const p=P;P=null;p.timers.forEach(t=>{clearTimeout(t);clearInterval(t)});try{p.au.pause()}catch(e){}
+    if(p.url&&p.url.startsWith('blob:'))URL.revokeObjectURL(p.url);
+    if(p.mode==='blanket')Blanket.raw(new Uint8Array([83,83]));Blanket.quiet(0);
+    if(p.mode==='prep'){LullyRec.on=false}
+    bar.style.display='none';if(!quiet)leave();finalText='';interim='';render()}
+  const playBtn=()=>bar.querySelector('[data-a=pp]');
+  function closePanel(){if(panel.classList.contains('open'))document.getElementById('storiesbtn').click()}
+  function time(){const e=bar.querySelector('.tm');if(e&&P)e.textContent=fmt(Math.max(0,P.last))+' / '+fmt(P.tl.dur)}
+  function showBar(){bar.style.display='flex';bar.querySelector('.ti').textContent=P.st.title+' · '+P.narr.label;playBtn().textContent='⏸';
+    bar.querySelectorAll('[data-a=pp],[data-a=back]').forEach(b=>b.style.display=P.mode==='prep'?'none':'')}
+  bar.addEventListener('click',e=>{e.stopPropagation();const a=e.target.dataset&&e.target.dataset.a;if(!a||!P)return;
+    if(a==='stop')stop();
+    if(a==='pp'&&P.au){if(P.au.paused){P.started=true;P.au.play()}else P.au.pause()}
+    if(a==='back'&&P.au){P.au.currentTime=Math.max(0,P.au.currentTime-10)}});
+  // ---- load a story's lights onto the blanket: play it once silently, record what the blanket would show, send it ----
+  async function prep(st,narr){
+    if(!v22()){alert('This needs the blanket online with firmware 2.2 (firmware/lully_blanket_2_2). The Blanket button in Settings shows the version.');return}
+    if(LedMap.n()!==200){alert('Loading stories onto the blanket needs the LED count set to 200 (Settings).');return}
+    if(P)stop(true);
+    enter();P={st,narr,tl:timeline(st,narr),next:0,last:-1,mode:'prep',timers:[]};const me=P;
+    Blanket.takeOver(true);Blanket.quiet(0);showBar();closePanel();
+    status('Recording the lights (silent, '+fmt(P.tl.dur)+'). Keep Lully open on the screen…');
+    const t0=performance.now()+600;LullyRec.start();LullyRec.aligned=true;LullyRec.t0=t0;
+    me.timers.push(setInterval(()=>{if(P!==me)return;const pos=(performance.now()-t0)/1000;runTo(pos);time();
+      if(pos>me.tl.dur+2.5){const fr=LullyRec.frames.slice(),evs=LullyRec.events.slice();LullyRec.on=false;
+        me.timers.forEach(t=>clearInterval(t));const file=buildLS2(fr,evs);
+        status('Recorded. Sending to the blanket ('+Math.round(file.length/1024)+' KB)…');
+        upload(file,st.slot,hashOf(st,narr),status).then(ok=>{if(P===me)stop();say(ok?'“'+st.title+'” is on the blanket ✓ ('+narr.label+'). Tap ▶ Read it.':'Loading did not finish. Try again on a stronger Wi-Fi.');showHit(ok?'Story lights saved on the blanket ✓':'Loading did not finish');if(!panel.classList.contains('open'))document.getElementById('storiesbtn').click();askList()})}},50))}
+  // keep a picture only where the blanket's own gliding between pictures would drift from the recording
+  function buildLS2(frames,events){
+    const F=frames.length,TOL=14,keep=[0];let k=0;
+    for(let j=2;j<F;){let ok=j-k<=40;const A=frames[k],B=frames[j],span=j-k;
+      for(let m=k+1;m<j&&ok;m++){const f=(m-k)/span,M=frames[m];for(let q=0;q<600;q++)if(Math.abs(A[q]+(B[q]-A[q])*f-M[q])>TOL){ok=false;break}}
+      if(ok){j++;continue}keep.push(j-1);k=j-1;j=k+2}
+    if(F>1&&keep[keep.length-1]!==F-1)keep.push(F-1);
+    const E=Math.min(4000,events.length),K=keep.length,dur=(F-1)*250,b=new Uint8Array(16+K*604+E*24);
+    b.set([76,83,50,0,K&255,K>>8,E&255,E>>8]);i32(b,8,dur);
+    keep.forEach((fi,n)=>{const o=16+n*604;i32(b,o,fi*250);b.set(frames[fi],o+4)});
+    events.slice(0,E).forEach(([t,m],i)=>{const o=16+K*604+i*24;i32(b,o,Math.max(0,t));const L=Math.min(19,m.length);b[o+4]=L;b.set(m.slice(0,L),o+5)});
+    console.log('Lully story track:',F,'pictures recorded,',K,'kept,',E,'moments,',b.length,'bytes');return b}
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const ask=(bytes,ms,okR)=>new Promise(res=>{const t=setTimeout(()=>{waitR=null;res('timeout')},ms);waitR=r=>{if(okR(r)){clearTimeout(t);waitR=null;res(r)}};Blanket.raw(bytes)});
+  async function upload(file,slot,hash,tell){
+    const CH=1000,n=Math.ceil(file.length/CH),T=file.length,h=parseInt(hash,16)>>>0;
+    let r=await ask(new Uint8Array([83,66,T&255,(T>>8)&255,(T>>16)&255,(T>>>24)&255,slot,h&255,(h>>8)&255,(h>>16)&255,h>>>24,0]),25000,r=>r==='ready'||r.startsWith('toobig'));
+    if(r!=='ready'){tell(r.startsWith('toobig')?'Not enough room on the blanket ('+Math.round((+r.split(' ')[1]||0)/1024)+' KB free).':'The blanket did not answer.');return false}
+    let todo=[...Array(n).keys()];
+    for(let round=0;round<6&&todo.length;round++){
+      for(let i=0;i<todo.length;i++){const k=todo[i],d=file.subarray(k*CH,Math.min(T,(k+1)*CH)),m=new Uint8Array(4+d.length);m[0]=83;m[1]=67;m[2]=k&255;m[3]=k>>8;m.set(d,4);Blanket.raw(m);await sleep(45);
+        if(i%10===0)tell('Sending to the blanket… '+Math.round(100*(i+1)/todo.length)+'%'+(round?' (resending '+todo.length+' missed pieces)':''))}
+      await sleep(800);r=await ask(new Uint8Array([83,69]),8000,r=>r==='saved'||r==='bad'||r.startsWith('need'));
+      if(r==='saved')return true;
+      if(r.startsWith('need'))todo=r.slice(4).trim().split(/\s+/).map(Number).filter(x=>!isNaN(x));else return false}
+    return false}
+  // ---- record a parent's own voice: one sentence at a time, tap Next after each ----
+  const recEl=document.getElementById('strec');
+  async function record(st){
+    if(!navigator.mediaDevices||!window.MediaRecorder){alert('This browser cannot record sound. On iPhone use Safari (iOS 14.3 or newer).');return}
+    const pr=parse(st),sents=pr.sents.map(([a,b])=>pr.words.slice(a,b+1).map(w=>w.t).join(' '));
+    let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}})}catch(e){alert('Lully needs the microphone to record your voice.');return}
+    const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+    let mr=null,chunks=[],marks=[],i=0,t0=0;
+    const big=recEl.querySelector('.big'),nx=recEl.querySelector('.nx'),info=recEl.querySelector('.info'),go=recEl.querySelector('[data-r=go]');
+    const show=()=>{big.textContent=i<sents.length?sents[i]:'All done. Saving…';nx.textContent=i+1<sents.length?'Next: '+sents[i+1]:'';
+      info.textContent=mr?'Recording · sentence '+Math.min(i+1,sents.length)+' of '+sents.length+' · tap Next right after you finish each sentence':'Read each sentence in your own bedtime voice. Tap Start, read the sentence, then tap Next.';
+      go.textContent=!mr?'● Start':i<sents.length-1?'Next ▶':i===sents.length-1?'Last one ✓':'Save'};
+    const begin=()=>{chunks=[];marks=[];i=0;mr=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+      mr.onstart=()=>{t0=performance.now()};mr.start(1000);t0=performance.now();marks=[0];show()};
+    const close=()=>{recEl.style.display='none';try{if(mr&&mr.state!=='inactive')mr.stop()}catch(e){}stream.getTracks().forEach(t=>t.stop());recEl.onclick=null};
+    recEl.style.display='flex';recEl.querySelector('.ti').textContent=st.title;show();
+    recEl.onclick=async e=>{const a=e.target.dataset&&e.target.dataset.r;if(!a)return;
+      if(a==='cancel'){close();return}
+      if(a==='redo'){if(mr&&mr.state!=='inactive')mr.stop();mr=null;show();return}
+      if(a!=='go')return;
+      if(!mr){begin();return}
+      if(i<sents.length){marks.push((performance.now()-t0)/1000);i++;show();if(i<sents.length)return}
+      // finished: stop, work out every word's time, save on this phone
+      const end=marks[marks.length-1];await new Promise(res=>{mr.onstop=res;mr.stop()});
+      const label=(prompt('Who is reading? (shown as the narrator)','Mom')||'My voice').trim().slice(0,30);
+      const words=[];
+      pr.sents.forEach(([a,b],si)=>{const s=marks[si]+(si===0?.35:.15),e=Math.max(s+.3,marks[si+1]-.3),ws=pr.words.slice(a,b+1),L=ws.reduce((q,w)=>q+w.t.length+1,0);let acc=0;
+        ws.forEach(w=>{const st0=s+(e-s)*acc/L;acc+=w.t.length+1;words.push([+st0.toFixed(3),+(s+(e-s)*acc/L).toFixed(3)])})});
+      const blob=new Blob(chunks,{type:mr.mimeType||mime||'audio/mp4'}),id='rec-'+Date.now();
+      try{await DB.put({key:st.id+':'+id,story:st.id,id,label,blob,words,dur:+(end+1).toFixed(2),date:Date.now()});say('Saved “'+label+'” for '+st.title+' on this phone ✓  Pick it as the narrator.')}catch(err){alert('Could not save the recording on this phone: '+err)}
+      close();draw(id)}}
+  // ---- the Stories panel ----
+  const pick={};try{Object.assign(pick,JSON.parse(localStorage.getItem('lullyStoryNarr')||'{}'))}catch(e){}
+  async function draw(selectId){
+    list.innerHTML='';
+    for(const st of lib){const narrs=await narrationsOf(st);if(selectId&&narrs.some(n=>n.id===selectId))pick[st.id]=selectId;
+      const narr=narrs.find(n=>n.id===pick[st.id])||narrs[0];
+      const card=document.createElement('div');card.className='stcard';
+      const h=document.createElement('div');h.className='sth';h.textContent=st.title+' · '+fmt(narr.dur);card.append(h);
+      const row=document.createElement('div');row.className='row';
+      const sel=document.createElement('select');sel.className='ghost chip';narrs.forEach(n=>{const o=document.createElement('option');o.value=n.id;o.textContent='Narrator: '+n.label;if(n===narr)o.selected=true;sel.append(o)});
+      sel.addEventListener('change',()=>{pick[st.id]=sel.value;try{localStorage.setItem('lullyStoryNarr',JSON.stringify(pick))}catch(e){}draw()});
+      const mk=(t,f,cls)=>{const b=document.createElement('button');b.className=cls||'ghost chip';b.textContent=t;b.addEventListener('click',e=>{e.stopPropagation();f()});return b};
+      row.append(mk('▶ Read it',()=>play(st,narr),'chip'),sel,mk('Load lights onto blanket',()=>prep(st,narr)),mk('🎙 Record your voice',()=>record(st)));
+      if(narr.mine)row.append(mk('Delete this recording',async()=>{if(confirm('Delete “'+narr.label+'” for this story?')){await DB.del(narr.key);delete pick[st.id];draw()}}));
+      card.append(row);
+      const s=document.createElement('div');s.className='sts';
+      const bl=boardList&&boardList[st.slot];
+      s.textContent=!Blanket.on()?'Blanket not connected: the lights show on screen only.':Blanket.version()<2.2?'Blanket firmware '+Blanket.version().toFixed(1)+': lights will stream from the phone. Firmware 2.2 plays them from the blanket in perfect step.':
+        !boardList?'Checking the blanket…':onBlanket(st,narr)?'On the blanket ✓ for this narrator (slot '+st.slot+')':bl?'The blanket has this story for a different narrator or LED layout: tap Load lights onto blanket.':'Not on the blanket yet: tap Load lights onto blanket (plays silently once, '+fmt(narr.dur)+').';
+      if(Blanket.on()&&Blanket.version()>=2.2&&boardNtp===false)s.textContent+=' The blanket has not set its clock from the internet yet; timing may be off by a little.';
+      card.append(s);list.append(card)}}
+  async function load(){try{const ix=await (await fetch('stories/index.json',{cache:'no-store'})).json();
+      lib=(await Promise.all(ix.stories.map(id=>fetch('stories/'+id+'/story.json',{cache:'no-store'}).then(r=>r.json())))).filter(Boolean);draw()}
+    catch(e){say('Could not load the stories: '+e.message)}}
+  document.getElementById('storiesbtn').addEventListener('click',e=>{const o=panel.classList.toggle('open');e.currentTarget.textContent=o?'Close stories':'Stories';
+    if(o){if(document.getElementById('settings').classList.contains('open'))document.getElementById('setbtn').click();if(!lib.length)load();else draw();askList()}});
+  setInterval(()=>{if(panel.classList.contains('open')&&!busy)askList()},8000);
+  return{play,stop,prep,record,parse,timeline,buildLS2,lib:()=>lib,state:()=>P,cue};
+})();
+window.LullyStories=Stories;
 // ======================================================================
 // Glimmer (from Lully v2): the blanket also follows the reader's VOICE and walks the child to sleep.
 //  - a soft glow that breathes with the reader's voice, in the current scene's own colors, with tiny ripples on syllables
@@ -2098,7 +2346,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=73;let busy=0;
+(function(){const V=74;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
