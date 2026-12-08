@@ -128,13 +128,30 @@ function apply(e,c,L,t){
   return c;
 }
 const END=441.7;
+/* ---------- staying power: an effect keeps going (motion repeats, glows hold) until it has been enjoyed
+   or the next effect of the same kind takes its place, then it fades out slowly instead of snapping back ---------- */
+const LAYER={tint:"mood",shade:"mood",haze:"mood",sparkle:"sparkle",beat:"sparkle",dots:"held",goo:"held"};
+const MOTION={streaks:1,wave:1,pulse:1,pops:1,bursts:1,rain:1,spin:1,scan:1};
+const REPS=3,GAP=.8,MAX_REPEAT=10,MIN_HOLD=8,HANDOFF=.8,SLOW_FADE=2.5;
+const PLAN=CUES.map((e,i)=>{const layer=LAYER[e.type]||"motion",motion=!!MOTION[e.type],period=e.d+GAP;
+  const natural=motion?Math.max(e.d,Math.min(REPS*period,MAX_REPEAT)):Math.max(e.d,MIN_HOLD);
+  const next=CUES.slice(i+1).find(o=>(LAYER[o.type]||"motion")===layer&&o.t>e.t+.05);
+  const cut=next?next.t+HANDOFF:Infinity,end=Math.min(e.t+natural+SLOW_FADE,cut,END+1.5),replaced=cut<e.t+natural+SLOW_FADE;
+  return{e,motion,period,end,fout:replaced?HANDOFF:SLOW_FADE}});
 function at(t){
   let si=0;for(let i=0;i<SCENES.length;i++)if(t>=SCENES[i].t)si=i;
   const s=SCENES[si],prev=si>0?SCENES[si-1]:null,xf=prev?cl((t-s.t)/2):1;
-  const act=CUES.filter(e=>t>=e.t&&t<e.t+e.d),endFade=cl((END+1.5-t)/1.5);
+  const act=[];
+  for(const q of PLAN){const e=q.e;if(t<e.t||t>=q.end)continue;
+    const outer=cl((t-e.t)/.25)*cl((q.end-t)/q.fout);
+    if(q.motion){const n=Math.floor((t-e.t)/q.period),ts=e.t+n*q.period;if(t-ts>=e.d)continue;   // the gap between repeats
+      act.push({c:Object.assign({},e,{t:ts}),w:outer*Math.pow(.82,n)})}                           // each repeat a little softer
+    else act.push({c:Object.assign({},e,{d:q.end-e.t,fout:q.fout}),w:1})}
+  const endFade=cl((END+1.5-t)/1.5);
   return (x,y,i)=>{const L={x:x*W,y:y*H,i};let c=bg(s.id,L,t);if(xf<1)c=mix(bg(prev.id,L,t),c,xf);
-    for(const e of act)c=apply(e,c,L,t);return [Math.max(0,c[0]*endFade),Math.max(0,c[1]*endFade),Math.max(0,c[2]*endFade)]}}
-const show={id:'race-day-whole',ver:1,title:'Race Day: whole blanket',dur:END,slot:13,at,cues:CUES,scenes:SCENES};
+    for(const a of act){const c2=apply(a.c,c,L,t);c=a.w>=1?c2:mix(c,c2,a.w)}
+    return [Math.max(0,c[0]*endFade),Math.max(0,c[1]*endFade),Math.max(0,c[2]*endFade)]}}
+const show={id:'race-day-whole',ver:2,title:'Race Day: whole blanket',dur:END,slot:13,at,cues:CUES,scenes:SCENES};
 if(typeof window!=='undefined'){window.LullyAudioShows=window.LullyAudioShows||[];window.LullyAudioShows.push(show)}
 if(typeof module!=='undefined')module.exports=show;
 })();
