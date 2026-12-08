@@ -59,7 +59,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v76 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v77 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -119,6 +119,16 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="showloop" class="ghost chip">Loop: off</button>
       <button id="showstop" class="ghost chip">Stop show</button>
      </div><div id="shownote" style="font-size:12.5px;opacity:.75;padding:6px 2px 0">Needs blanket firmware 2.1. Save once (about 2 minutes), then play it any time, even with the app closed. You can also press the BOOT button on the ESP32 to play it.</div></div>
+     <div class="grp"><h3>Test shows (lights for your own recording)</h3><div class="row">
+      <select id="tsshow" class="ghost chip" style="max-width:100%"></select>
+      <button id="tschoose" class="ghost chip">Choose recording</button>
+      <button id="tsusb" class="ghost chip">Connect over USB</button>
+      <button id="tsload" class="ghost chip">Load lights onto blanket</button>
+      <button id="tsplay" class="ghost chip">▶ Play with recording</button>
+      <button id="tsback" class="ghost chip">⟲ 10 s</button>
+      <button id="tsstop" class="ghost chip">■ Stop</button>
+      <input id="tsfile" type="file" accept="audio/*,.m4a,.mp3,.wav" style="display:none">
+     </div><div id="tsnote" style="font-size:12.5px;opacity:.75;padding:6px 2px 0">Choose the recording on this computer (it is never uploaded). Then either connect the ESP32 over USB (Chrome or Edge, blanket firmware 2.4) and play live, or load the lights onto the blanket once and play over Wi-Fi.</div></div>
      <div class="grp"><h3>Version</h3><div style="font-size:13px;opacity:.8;padding:4px 2px 8px">Lully 2.0: the blanket draws flicker, twinkle, rain, snow, sparkles and lightning itself (needs blanket firmware 2.0). <a href="v1/" style="color:#ffcf8a">Open Lully 1 (classic)</a></div></div>
   </div>
   <div class="row"><form id="typed"><input id="line" placeholder="Or type a line" autocomplete="off"><button class="ghost">Go</button></form></div>
@@ -126,6 +136,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 <div id="strec"><div class="ti"></div><div class="info"></div><div class="big"></div><div class="nx"></div>
   <div class="row"><button data-r="go" style="flex:1">● Start</button></div>
   <div class="row"><button class="ghost chip" data-r="redo">Start over</button><button class="ghost chip" data-r="cancel">Cancel</button></div></div>
+<script src="shows/race_day.js"></script>
 <script>
 {
 // ======================================================================
@@ -404,6 +415,7 @@ function frameBody(now){
       if(/rain|drizzle|downpour/.test(nm))ambient.rain=Math.max(ambient.rain,a);else if(/snow|flake|ice/.test(nm))ambient.snow=Math.max(ambient.snow,a);
       else if(/fire/.test(nm))ambient.flies=Math.max(ambient.flies,a);else if(/spark|glitter/.test(nm))ambient.sparkle=Math.max(ambient.sparkle,.6*a);else{ambient.twinkle=Math.max(ambient.twinkle,a);if(o.c)ambient.twC=o.c}}
     if(powerOff){for(const x of ['flick','twinkle','rain','snow','flies','sparkle'])ambient[x]=0}}
+  if(window.__lullyShowBuf){window.__lullyShowBuf(buf,now);for(const x of ['flick','twinkle','rain','snow','flies','sparkle'])ambient[x]=0}   // a test show draws the whole picture
   if(powerOff)buf.fill(0);   // the power button: blanket (and preview) dark
   if(masterB<1)for(let q=0;q<N*3;q++)buf[q]*=masterB;
   if(window.LullyCalib)window.LullyCalib.overrideBuf(buf);
@@ -1952,6 +1964,130 @@ scBtn.addEventListener('click',playShowcase);
  sel.addEventListener('change',()=>{voicePick=sel.value;try{localStorage.setItem('lullyVoice',voicePick)}catch(e){}sample()});
  pb.textContent=PACES[pace].l;
  pb.addEventListener('click',e=>{e.stopPropagation();pace=pace==='brisk'?'relaxed':pace==='relaxed'?'slow':'brisk';try{localStorage.setItem('lullyPace',pace)}catch(e){}pb.textContent=PACES[pace].l;sample()});}
+// ---------- Test shows: hand-written light cues for a recording you play from this device ----------
+// The show's lights are rendered here, for this blanket's own LED layout, and saved on the blanket (firmware 2.2 story slot).
+// The recording you pick plays on this device only (it is never uploaded); the blanket's clock is kept in step with it.
+const TestShows=(function(){
+  const shows=window.LullyAudioShows||[];const sel=document.getElementById('tsshow'),note=document.getElementById('tsnote'),fileIn=document.getElementById('tsfile');
+  if(!shows.length||!sel)return null;
+  const say=t=>{note.textContent=t};
+  sel.innerHTML='';shows.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Show: '+s.title;sel.append(o)});
+  let show=shows[0],au=null,url=null,fileName='',P=null,waitR=null,boardList=null,busy=false;const savedSig={};
+  const fnv=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(16).padStart(8,'0')};
+  const sig=()=>fnv(JSON.stringify(['ts1',show.id,show.ver,LedMap.n(),LedMap.ts(),LedMap.start(),LedMap.anchors(),masterB]));
+  const v22=()=>Blanket.on()&&Blanket.version()>=2.2;
+  const onBlanket=()=>v22()&&(savedSig[show.slot]===sig()||(boardList&&boardList[show.slot]&&boardList[show.slot].hash===sig()));
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+  {const old=Blanket.onReply;Blanket.onReply=r=>{if(old)old(r);if(waitR)waitR(r);
+    if(r.startsWith('list ')){const m={};r.split(' ').forEach(x=>{const q=x.split(':');if(q.length===3)m[+q[0]]={hash:q[1],size:+q[2]}});boardList=m;refresh()}
+    if(P&&P.mode==='blanket'&&r==='noshow '+show.slot){P.mode='screen';Blanket.quiet(0);say('The blanket lost this show. Tap Load lights onto blanket again.')}}}
+  const askList=()=>{if(v22())Blanket.raw(new Uint8Array([83,76]))};
+  function refresh(){if(P||busy)return;
+    const f=au?'Recording: '+fileName+'. ':'Choose your recording first (it stays on this device). ';
+    if(usb.w){say(f+'ESP32 connected over USB ✓: Play drives the lights live down the cable.');return}
+    const b=!Blanket.on()?'Blanket not connected: Play shows the lights on screen only.':!v22()?'Needs blanket firmware 2.2 or newer to play on the blanket.':onBlanket()?'Lights are on the blanket ✓ (slot '+show.slot+').':'Lights not on the blanket yet: tap Load lights onto blanket (takes a minute or two).';
+    say(f+b)}
+  sel.addEventListener('click',e=>e.stopPropagation());
+  sel.addEventListener('change',()=>{show=shows[+sel.value];refresh()});
+  document.getElementById('tschoose').addEventListener('click',e=>{e.stopPropagation();fileIn.click()});
+  fileIn.addEventListener('click',e=>e.stopPropagation());
+  fileIn.addEventListener('change',()=>{const f=fileIn.files[0];if(!f)return;stop();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);fileName=f.name;
+    au=new Audio(url);au.preload='auto';au.load();refresh()});
+  // ---- the lights, as this blanket's LEDs will show them ----
+  const soft=v=>v<=0?0:v<200?v:200+55*(1-Math.exp(-(v-200)/55));
+  function ledFrame(t,out){const n=LedMap.n(),f=show.at(t);
+    for(let i=0;i<n;i++){const p=LedMap.pos(i),c=f(p[0],p[1],i);let r=soft(c[0]*masterB),g=soft(c[1]*masterB),b=soft(c[2]*masterB);const T=r+g+b;if(T>350){const k=350/T;r*=k;g*=k;b*=k}
+      out[i*3]=r;out[i*3+1]=g;out[i*3+2]=b}}
+  async function build(step,TOL,tell){const n=LedMap.n(),B=n*3,frames=[],last=show.dur+2;
+    for(let k=0;k*step<=last;k++){const fr=new Uint8Array(B);ledFrame(k*step,fr);frames.push(fr);if(k%150===0){tell('Rendering the lights… '+Math.round(100*k*step/last)+'%');await sleep(0)}}
+    const F=frames.length,keep=[0];let k=0;   // keep a picture only where the blanket's gliding between pictures would drift from the show
+    for(let j=2;j<F;){let ok=j-k<=40;const A=frames[k],Bf=frames[j],span=j-k;
+      for(let m=k+1;m<j&&ok;m++){const f=(m-k)/span,M=frames[m];for(let q=0;q<B;q++)if(Math.abs(A[q]+(Bf[q]-A[q])*f-M[q])>TOL){ok=false;break}}
+      if(ok){j++;continue}keep.push(j-1);k=j-1;j=k+2}
+    if(keep[keep.length-1]!==F-1)keep.push(F-1);
+    const K=keep.length,b=new Uint8Array(16+K*(4+B)),i32=(o,v)=>{v=Math.round(v)|0;for(let q=0;q<4;q++)b[o+q]=(v>>>(8*q))&255};
+    b.set([76,83,50,0,K&255,K>>8,0,0]);i32(8,(F-1)*step*1000);
+    keep.forEach((fi,q)=>{const o=16+q*(4+B);i32(o,fi*step*1000);b.set(frames[fi],o+4)});
+    console.log('Lully test show:',F,'pictures,',K,'kept,',b.length,'bytes');return b}
+  const ask=(bytes,ms,okR)=>new Promise(res=>{const t=setTimeout(()=>{waitR=null;res('timeout')},ms);waitR=r=>{if(okR(r)){clearTimeout(t);waitR=null;res(r)}};Blanket.raw(bytes)});
+  async function upload(file,slot,hash,tell){   // true, a number (bytes of room when it doesn't fit), or a message
+    const CH=1000,n=Math.ceil(file.length/CH),T=file.length,h=parseInt(hash,16)>>>0;
+    let r=await ask(new Uint8Array([83,66,T&255,(T>>8)&255,(T>>16)&255,(T>>>24)&255,slot,h&255,(h>>8)&255,(h>>16)&255,h>>>24,0]),25000,r=>r==='ready'||r.startsWith('toobig'));
+    if(r.startsWith('toobig'))return +r.split(' ')[1]||0;if(r!=='ready')return 'The blanket did not answer. Is it online?';
+    let todo=[...Array(n).keys()];
+    for(let round=0;round<6&&todo.length;round++){
+      for(let i=0;i<todo.length;i++){const k=todo[i],d=file.subarray(k*CH,Math.min(T,(k+1)*CH)),m=new Uint8Array(4+d.length);m[0]=83;m[1]=67;m[2]=k&255;m[3]=k>>8;m.set(d,4);Blanket.raw(m);await sleep(45);
+        if(i%10===0)tell('Sending to the blanket… '+Math.round(100*(i+1)/todo.length)+'%'+(round?' (resending '+todo.length+' missed pieces)':''))}
+      await sleep(800);r=await ask(new Uint8Array([83,69]),8000,r=>r==='saved'||r==='bad'||r.startsWith('need'));
+      if(r==='saved')return true;
+      if(r.startsWith('need'))todo=r.slice(4).trim().split(/\s+/).map(Number).filter(x=>!isNaN(x));else return 'The blanket did not confirm the show. Try again.'}
+    return 'Some pieces kept getting lost. Try again on a stronger Wi-Fi.'}
+  async function load(){
+    if(busy)return false;if(!v22()){alert('Loading a show needs the blanket online with firmware 2.2 or newer.');return false}
+    if(LedMap.n()!==200){alert('Loading a show onto the blanket needs the LED count set to 200 (Settings).');return false}
+    stop();busy=true;Blanket.takeOver(true);Blanket.quiet(0);
+    const ladder=[[.1,20],[.125,26],[.2,34],[.25,44]];let room=Infinity,res=null;
+    for(const [st,tol] of ladder){const file=await build(st,tol,say);if(file.length+24576>room)continue;
+      say('Sending the lights to the blanket ('+Math.round(file.length/1024)+' KB)…');res=await upload(file,show.slot,sig(),say);
+      if(res===true)break;if(typeof res==='number'){room=res;continue}break}
+    busy=false;
+    if(res===true){savedSig[show.slot]=sig();say('Lights are on the blanket ✓. Choose your recording and tap ▶ Play.');showHit('Test show saved on the blanket ✓');askList();return true}
+    say(typeof res==='string'?res:'Not enough room on the blanket for this show ('+Math.round(room/1024)+' KB free). Saved stories take room too.');return false}
+  // ---- play: the recording here, the lights on the blanket (and on screen) in step with it ----
+  function i64(b,o,v){v=Math.round(v);const lo=v%4294967296,hi=Math.floor(v/4294967296);for(let i=0;i<4;i++){b[o+i]=(lo>>>(8*i))&255;b[o+4+i]=(hi>>>(8*i))&255}}
+  function i32(b,o,v){v=Math.round(v)|0;for(let i=0;i<4;i++)b[o+i]=(v>>>(8*i))&255}
+  const heard=()=>au.currentTime-(typeof spkDelay==='number'?spkDelay:0);
+  function sendAt(posMs,epoch){if(!P||P.mode!=='blanket')return;const b=new Uint8Array(24);b[0]=83;b[1]=84;b[2]=show.slot;b[3]=0;i64(b,4,epoch);i32(b,12,posMs);i64(b,16,Date.now());Blanket.raw(b)}
+  async function play(){
+    if(P){if(au.paused)au.play().catch(()=>{});else au.pause();return}
+    if(!au){say('Choose your recording first.');fileIn.click();return}
+    if(usb.w&&LedMap.n()!==200){alert('USB playback needs the LED count set to 200 (Settings), to match the firmware.');return}
+    if(!usb.w&&v22()&&!onBlanket()){if(!confirm('This show\'s lights are not on the blanket yet (or the LED layout or brightness changed). Load them now? It takes a minute or two.'))return;if(!(await load()))return}
+    if(typeof sc!=='undefined'&&sc)stopShowcase();if(running)stopAll();stopDemo();if(powerOff)setDark(false,'Blanket on · test show');
+    const mode=usb.w?'usb':onBlanket()?'blanket':'screen';P={mode,timers:[]};const me=P;
+    if(Blanket.on())Blanket.takeOver(true);if(mode!=='screen')Blanket.quiet(36e5);
+    if(mode==='usb'){await usbSend(new Uint8Array([112,119,49]));await usbSend(new Uint8Array([65,77,0,0,0,0,0,0,255,250,220,170,200,255,0,0,0,0]));
+      const fr=new Uint8Array(2+600);fr[0]=82;fr[1]=87;let sending=false;
+      const ui=setInterval(async()=>{if(P!==me||sending||!usb.w)return;sending=true;ledFrame(Math.max(0,heard()+.05),fr.subarray(2));await usbSend(fr);sending=false},40);
+      me.timers.push(()=>clearInterval(ui))}
+    window.__lullyStoryPlaying=true;
+    window.__lullyShowBuf=buf=>{if(!au)return;const t=Math.max(0,heard()),f=show.at(t);
+      for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const c=f((i+.5)/COLS,(j+.5)/ROWS,j*COLS+i),o=(j*COLS+i)*3;buf[o]=c[0];buf[o+1]=c[1];buf[o+2]=c[2]}};
+    const on=(ev,fn)=>{au.addEventListener(ev,fn);me.timers.push(()=>au.removeEventListener(ev,fn))};
+    on('playing',()=>{if(P===me)sendAt(heard()*1000,Date.now());pb.textContent='⏸ Pause'});
+    on('pause',()=>{pb.textContent='▶ Resume';if(P===me&&P.mode==='blanket'&&!au.ended){const b=new Uint8Array(7);b[0]=83;b[1]=90;b[2]=show.slot;i32(b,3,heard()*1000);Blanket.raw(b)}});
+    on('seeked',()=>{if(P===me&&!au.paused)sendAt(heard()*1000,Date.now())});
+    on('ended',()=>{if(P===me)setTimeout(()=>{if(P===me)stop()},2500)});
+    const iv=setInterval(()=>{if(P!==me)return;if(!au.paused)sendAt(heard()*1000,Date.now());say((mode==='usb'?'Playing live over USB':mode==='blanket'?'Playing on the blanket':'Playing on screen only')+' · '+fmt(au.currentTime)+' / '+fmt(show.dur))},1000);me.timers.push(()=>clearInterval(iv));
+    au.currentTime=0;try{await au.play()}catch(e){say('The browser blocked the sound. Tap ▶ Play again.');stop();return}
+    showHit(mode==='usb'?show.title+': lights live over USB':mode==='blanket'?show.title+': lights on the blanket':show.title+': lights on screen')}
+  function stop(){if(!P)return;const p=P;P=null;p.timers.forEach(f=>f());try{au.pause()}catch(e){}
+    if(p.mode==='blanket')Blanket.raw(new Uint8Array([83,83]));Blanket.quiet(0);
+    if(p.mode==='usb'){const z=new Uint8Array(602);z[0]=82;z[1]=87;usbSend(z)}   // dark, then the Wi-Fi app takes over again after 3 s
+    window.__lullyShowBuf=null;window.__lullyStoryPlaying=false;pb.textContent='▶ Play with recording';refresh()}
+  // ---- USB (Web Serial, Chrome or Edge on a computer): the laptop drives the lights live, nothing saved on the board ----
+  const usb={port:null,w:null};const ub=document.getElementById('tsusb');
+  const ulab=()=>{ub.textContent=!('serial' in navigator)?'USB: needs Chrome or Edge on a computer':usb.w?'USB: connected ✓ (tap to disconnect)':'Connect over USB'};ulab();
+  async function usbSend(msg){if(!usb.w)return;const n=msg.length,pk=new Uint8Array(n+5);pk[0]=0xA5;pk[1]=0x5A;pk[2]=n&255;pk[3]=n>>8;pk.set(msg,4);let x=0;for(let i=0;i<n;i++)x^=msg[i];pk[n+4]=x;
+    try{await usb.w.write(pk)}catch(e){usbClosed('The USB connection dropped.')}}
+  function usbClosed(why){try{usb.w&&usb.w.releaseLock()}catch(e){}try{usb.port&&usb.port.close()}catch(e){}usb.w=null;usb.port=null;ulab();if(P&&P.mode==='usb')stop();if(why)say(why)}
+  ub.addEventListener('click',async e=>{e.stopPropagation();
+    if(!('serial' in navigator)){alert('USB needs Chrome or Edge on a Windows, Mac or Linux computer, with Lully opened from its website.');return}
+    if(usb.w){stop();usbClosed('USB disconnected.');return}
+    try{const port=await navigator.serial.requestPort();await port.open({baudRate:460800,bufferSize:16384});usb.port=port;usb.w=port.writable.getWriter();
+      ulab();say('ESP32 connected over USB ✓ (firmware 2.4 needed). Choose your recording and tap ▶ Play.');showHit('USB connected')}
+    catch(err){const m=String(err&&err.message||err);usbClosed(/No port selected|cancel/i.test(m)?'':/open|busy|access/i.test(m)?'The port is busy: close the Arduino Serial Monitor, then try again.':'Could not open the port: '+m)}});
+  if('serial' in navigator)navigator.serial.addEventListener('disconnect',ev=>{if(usb.port&&ev.target===usb.port)usbClosed('The ESP32 was unplugged.')});
+  const pb=document.getElementById('tsplay');
+  pb.addEventListener('click',e=>{e.stopPropagation();play()});
+  document.getElementById('tsload').addEventListener('click',e=>{e.stopPropagation();load()});
+  document.getElementById('tsstop').addEventListener('click',e=>{e.stopPropagation();stop()});
+  document.getElementById('tsback').addEventListener('click',e=>{e.stopPropagation();if(au)au.currentTime=Math.max(0,au.currentTime-10)});
+  setTimeout(()=>{askList();refresh()},4000);setInterval(()=>{if(!P&&!busy)refresh()},5000);
+  return{play,stop,load};
+})();
+window.LullyTestShows=TestShows;
 // ---------- Lully stories: written stories with hand-placed light cues, read by a narrator (AI or a parent's own voice) ----------
 // A story is stories/<id>/story.json: its paragraphs with [cues] written into the text, plus narrations that give the time
 // of every spoken word. Cues fire when the narrator reaches the word after them, so any narration re-times every cue.
@@ -2366,7 +2502,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=76;let busy=0;
+(function(){const V=77;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
