@@ -59,7 +59,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v77 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v78 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -92,6 +92,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="mbright" class="ghost chip">Brightness: 100%</button>
       <button id="blanket" class="ghost chip">Blanket: not connected</button>
       <button id="calbtn" class="ghost chip">Calibrate LEDs</button>
+      <button id="maprestore" class="ghost chip">Restore previous LED layout</button>
       <button id="startcorner" class="ghost chip">String starts: top-left</button>
       <button id="ledn" class="ghost chip">LEDs: 200</button>
       <button id="usblim" class="ghost chip">USB limit: off</button>
@@ -833,11 +834,14 @@ const Mood=(function(){
 
 // ---- LED map: where each LED of the real blanket sits (0..1 across, 0..1 down), learned with "Calibrate LEDs" ----
 const LedMap=(function(){
-  let n=200,anchors={},ts=0,onChange=null;
-  try{const j=JSON.parse(localStorage.getItem('lullyMap')||'null');if(j){n=j.n||200;anchors=j.anchors||{};ts=j.ts||0}}catch(e){}
+  let n=200,anchors={},ts=0,clr=false,onChange=null;
+  try{const j=JSON.parse(localStorage.getItem('lullyMap')||'null');if(j){n=j.n||200;anchors=j.anchors||{};ts=j.ts||0;clr=!!j.clr}}catch(e){}
+  const na=a=>Object.keys(a||{}).length;
+  // v78: keep the last calibrated layout before anything replaces it, so it can be restored
+  const backup=()=>{if(na(anchors)>=2)try{localStorage.setItem('lullyMapPrev',JSON.stringify({n,anchors,ts,start}))}catch(e){}};
   let P=new Float32Array(n*2);
   // every change is stamped and shared through the blanket's relay, so the phone and the computer always use the same layout
-  const save=(fromOther)=>{if(!fromOther)ts=Date.now();try{localStorage.setItem('lullyMap',JSON.stringify({n,anchors,ts}))}catch(e){}if(!fromOther&&onChange)onChange()};
+  const save=(fromOther)=>{if(!fromOther)ts=Date.now();try{localStorage.setItem('lullyMap',JSON.stringify({n,anchors,ts,clr}))}catch(e){}if(!fromOther&&onChange)onChange()};
   // the string starts at the top-left corner and zigzags across: down-and-right, up-and-right, down-and-right … (about 14 legs)
   // which corner the string starts at, as you look at the blanket the same way the app shows it
   let start='tl';try{start=localStorage.getItem('lullyStart')||'tl'}catch(e){}
@@ -855,10 +859,18 @@ const LedMap=(function(){
   }
   compute();
   return{n:()=>n,pos:i=>[P[i*2],P[i*2+1]],anchors:()=>anchors,start:()=>start,setStart(v){start=v;try{localStorage.setItem('lullyStart',v)}catch(e){}compute();save()},
-    cfg:()=>({n,start,anchors,ts}),ts:()=>ts,onChange(f){onChange=f},
-    adopt(c){if(!c||!(c.ts>ts))return false;n=c.n||200;start=c.start||'tl';anchors=c.anchors||{};ts=c.ts;try{localStorage.setItem('lullyStart',start)}catch(e){}compute();save(true);return true},
-    set(i,x,y){anchors[i]=[x,y];compute();save()},unset(i){delete anchors[i];compute();save()},
-    clear(){anchors={};compute();save()},setN(v){n=Math.max(1,Math.min(2000,v|0));compute();save()},
+    cfg:()=>({n,start,anchors,ts,clr}),ts:()=>ts,onChange(f){onChange=f},
+    // v78: a layout without calibration never replaces a calibrated one, unless someone pressed Clear on purpose;
+    // a calibrated layout always replaces one without calibration, whatever its date
+    adopt(c){if(!c)return false;const theirs=na(c.anchors),mine=na(anchors);
+      if(mine>=2&&theirs<2&&!c.clr)return false;
+      if(!(c.ts>ts)&&!(theirs>=2&&mine<2))return false;
+      backup();n=c.n||200;start=c.start||'tl';anchors=c.anchors||{};ts=Math.max(ts,c.ts||0);clr=!!c.clr;try{localStorage.setItem('lullyStart',start)}catch(e){}compute();save(true);return true},
+    set(i,x,y){backup();anchors[i]=[x,y];clr=false;compute();save()},unset(i){delete anchors[i];compute();save()},
+    clear(){backup();anchors={};clr=true;compute();save()},
+    hasPrev(){try{return!!localStorage.getItem('lullyMapPrev')}catch(e){return false}},
+    restorePrev(){try{const j=JSON.parse(localStorage.getItem('lullyMapPrev')||'null');if(!j||na(j.anchors)<2)return false;
+      n=j.n||200;start=j.start||'tl';anchors=j.anchors;clr=false;localStorage.setItem('lullyStart',start);compute();save();return true}catch(e){return false}},setN(v){n=Math.max(1,Math.min(2000,v|0));compute();save()},
     mapped:()=>Object.keys(anchors).length>=2};
 })();
 window.LullyMap=LedMap;
@@ -967,7 +979,7 @@ const Blanket=(function(){
     client.on('connect',()=>{ok=true;label('Blanket: '+code+' · waiting for blanket…');client.subscribe('lully/'+code+'/status');client.subscribe('lully/'+code+'/reply');client.subscribe('lully/'+code+'/map');client.subscribe('lully/'+code+'/owner');client.subscribe('lully/'+code+'/ctl');client.subscribe('lully/'+code+'/show');gotMap=false;ownerSeen=null;
       setTimeout(()=>{if(!ok)return;let narr=false;try{narr=localStorage.getItem('lullyNarrator')==='1'}catch(e){}if((ownerSeen===null||ownerSeen===devId)&&!narr)takeOver(true);else if(ownerSeen===null&&narr)goStandby('the other device')},1500);setTimeout(()=>{if(ok&&!gotMap&&(LedMap.ts()||Object.keys(LedMap.anchors()).length||LedMap.start()!=='tl'))publishMap()},3000);try{client.publish(topic,new Uint8Array([115,112,SPACING[spI].strip]))}catch(e){}});
     client.subscribe(topic);
-    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const h=fh(m),st=sentAt.get(h);if(st!=null){maxGap=Math.max(maxGap,performance.now()-st);sentAt.delete(h)}if(!sentH.has(h))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}}catch(e){}return}
+    client.on('message',(t,m)=>{if(t===topic){if(m.length>100){echoN++;const h=fh(m),st=sentAt.get(h);if(st!=null){maxGap=Math.max(maxGap,performance.now()-st);sentAt.delete(h)}if(!sentH.has(h))foreignN++}return}if(t.endsWith('/map')){gotMap=true;try{const c=JSON.parse(String(m));if(LedMap.adopt(c)){mapSig='';document.dispatchEvent(new Event('lullymap'));showHit('LED layout updated from your other device')}else if(!c.clr&&Object.keys(c.anchors||{}).length<2&&LedMap.mapped()){publishMap();showHit('Shared this device\'s calibrated LED layout with your other devices')}}catch(e){}return}
       if(t.endsWith('/ctl')){try{const c=JSON.parse(String(m));if(c.dev!==devId&&api.onCtl)api.onCtl(c)}catch(e){}return}
       if(t.endsWith('/show')){try{api.showInfo=JSON.parse(String(m))}catch(e){}return}
       if(t.endsWith('/owner')){try{const o=JSON.parse(String(m));ownerSeen=o.id;if(o.id&&o.id!==devId)goStandby(o.name);else if(o.id===devId&&standby){standby=false;ownerLabel()}}catch(e){}return}
@@ -1088,6 +1100,10 @@ setInterval(()=>{const t=(performance.now()-t0)/1000;let k=0;
 })();
 window.LullyMood=Mood;
 document.getElementById('calbtn').addEventListener('click',()=>Calib.start());
+document.getElementById('maprestore').addEventListener('click',e=>{e.stopPropagation();
+  if(!LedMap.hasPrev()){showHit('No earlier calibrated layout is saved on this device');return}
+  if(!confirm('Put back the calibrated LED layout this device had before it was last replaced? It is shared with your other devices too.'))return;
+  if(LedMap.restorePrev()){document.dispatchEvent(new Event('lullymap'));showHit('Earlier LED layout restored and shared ✓')}});
 const MB=[1,.75,.5,.3,.15];let mbI=0;try{mbI=Math.min(MB.length-1,+localStorage.getItem('lullyMB')||0)}catch(e){}masterB=MB[mbI];
 const mbBtn=document.getElementById('mbright'),mbLab=()=>mbBtn.textContent='Brightness: '+Math.round(MB[mbI]*100)+'%';mbLab();
 mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{localStorage.setItem('lullyMB',mbI)}catch(e){}mbLab()});
@@ -2502,7 +2518,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=77;let busy=0;
+(function(){const V=78;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
