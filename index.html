@@ -59,7 +59,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v74 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v75 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -94,7 +94,9 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
       <button id="calbtn" class="ghost chip">Calibrate LEDs</button>
       <button id="startcorner" class="ghost chip">String starts: top-left</button>
       <button id="ledn" class="ghost chip">LEDs: 200</button>
-    </div></div>
+      <button id="usblim" class="ghost chip">USB limit: off</button>
+      <button id="usbma" class="ghost chip">LED draw: 8 mA</button>
+    </div><div id="usbnote" style="font-size:12.5px;opacity:.75;padding:6px 2px 0"></div></div>
     <div class="grp"><h3>Story AI</h3><div class="row">
       <button id="react" class="ghost chip">Reactivity</button>
       <button id="cloud" class="ghost chip">Cloud AI: off</button>
@@ -959,7 +961,7 @@ const Blanket=(function(){
       if(t.endsWith('/owner')){try{const o=JSON.parse(String(m));ownerSeen=o.id;if(o.id&&o.id!==devId)goStandby(o.name);else if(o.id===devId&&standby){standby=false;ownerLabel()}}catch(e){}return}
       if(t.endsWith('/reply')){if(api.onReply)api.onReply(String(m));return}if(t.endsWith('/status')){const st=String(m),on=st.startsWith('online'),v=parseFloat(st.split(' ')[1]||'0')||0;
       fwv=on?v:0;const was=offload;offload=on&&v>=2;if(on&&v>=2.1&&!askedShow){askedShow=true;setTimeout(()=>{try{client.publish(topic,new Uint8Array([83,81]))}catch(e){}},800)}if(offload&&!was){mapSig='';lastAm='';lastSp=0}
-      label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · firmware '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline')}});
+      label(on?'Blanket: '+code+' ✓ online'+(v>=2?' · firmware '+v.toFixed(1):' · older firmware'):'Blanket: '+code+' · blanket offline');if(window.LullyUSB){window.__usbDirty=true;LullyUSB.label()}}});
     client.on('close',()=>{ok=false;offload=false;label('Blanket: reconnecting…')});
     client.on('error',()=>{ok=false;label('Blanket: relay error')});
   }
@@ -978,7 +980,8 @@ const Blanket=(function(){
   function send(buf,now){
     if(!ok||standby||quietUntil>now||now-lastSend<(offload?200:100))return;lastSend=now;const n=LedMap.n();
     // keep the blanket's spacing preview in step with the app (a single message could be missed); calibration always uses every LED
-    if(now-lastSp>3000){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]))}catch(e){}}
+    if(now-lastSp>3000||(window.__usbDirty&&fwv>=2.3)){lastSp=now;const sp=Calib.on()?1:(typeof SPACING!=='undefined'?SPACING[spI].strip:1);try{client.publish(topic,new Uint8Array([115,112,sp]));client.publish(topic,new Uint8Array([112,119,powerOff?48:49]));
+      if(fwv>=2.3&&window.LullyUSB){const v=Math.round(LullyUSB.share()*10000);client.publish(topic,new Uint8Array([80,76,v&255,v>>8]));window.__usbDirty=false}}catch(e){}}
     if(offload&&(!document.hidden||window.__lullyStoryPlaying||(typeof sc!=='undefined'&&sc&&sc.audio&&!sc.audio.paused))){
       // Lully 2.0 blanket: where every LED sits (once, and again after calibration), the white limit, and what to animate
       const sig=n+':'+LedMap.start()+':'+JSON.stringify(LedMap.anchors());
@@ -1076,6 +1079,23 @@ document.getElementById('calbtn').addEventListener('click',()=>Calib.start());
 const MB=[1,.75,.5,.3,.15];let mbI=0;try{mbI=Math.min(MB.length-1,+localStorage.getItem('lullyMB')||0)}catch(e){}masterB=MB[mbI];
 const mbBtn=document.getElementById('mbright'),mbLab=()=>mbBtn.textContent='Brightness: '+Math.round(MB[mbI]*100)+'%';mbLab();
 mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{localStorage.setItem('lullyMB',mbI)}catch(e){}mbLab()});
+// USB power limit (firmware 2.3): imitates a 195-LED blanket on a 5V USB charger. The board dims the whole picture evenly
+// whenever it would draw more than the charger gives. Sent as a share of "every LED at full white", so it means the same
+// on a short test string as on the full blanket.
+const USB_A=[0,1,2,2.4,2.5,3],USB_MA=[8,20,40,60],USB_N=195,USB_CTRL=150;let usbI=0,usbMaI=0;
+try{const u=JSON.parse(localStorage.getItem('lullyUSB')||'{}');usbI=Math.min(USB_A.length-1,u.a|0);usbMaI=Math.min(USB_MA.length-1,u.m|0)}catch(e){}
+function usbShare(){const a=USB_A[usbI];if(!a)return 0;return Math.max(.01,Math.min(1,(a*1000-USB_CTRL)/(USB_N*USB_MA[usbMaI])))}
+function usbLab(){const a=USB_A[usbI],ma=USB_MA[usbMaI],sh=usbShare(),need=(USB_N*ma+USB_CTRL)/1000;
+  document.getElementById('usblim').textContent='USB limit: '+(a?'5V '+a+' A':'off');
+  document.getElementById('usbma').textContent='LED draw: '+ma+' mA'+(ma===8?' (your pebbles)':'');
+  const fw=(typeof Blanket!=='undefined'&&Blanket.on()&&Blanket.version()<2.3)?' Needs blanket firmware 2.3 (lully_blanket_2_3.ino).':'';
+  document.getElementById('usbnote').textContent=(!a?'Off: the blanket uses its own supply limit only. Pick a USB limit to see how a 195-LED blanket would look on a 5V charger.':
+    sh>=1?'Never dims: 195 LEDs at '+ma+' mA each need at most '+need.toFixed(1)+' A at full white, under the '+a+' A limit.':
+    'Dims any moment brighter than '+Math.round(sh*100)+'% of full white across the whole blanket (195 LEDs at '+ma+' mA each would need '+need.toFixed(1)+' A).')+fw}
+function usbSave(){try{localStorage.setItem('lullyUSB',JSON.stringify({a:usbI,m:usbMaI}))}catch(e){}window.__usbDirty=true;usbLab()}
+document.getElementById('usblim').addEventListener('click',()=>{usbI=(usbI+1)%USB_A.length;usbSave()});
+document.getElementById('usbma').addEventListener('click',()=>{usbMaI=(usbMaI+1)%USB_MA.length;usbSave()});
+window.LullyUSB={share:usbShare,label:usbLab};usbLab();window.__usbDirty=true;
 const ledN=document.getElementById('ledn');ledN.textContent='LEDs: '+LedMap.n();
 ledN.addEventListener('click',()=>{const v=prompt('How many LEDs are on the blanket?',LedMap.n());if(v&&+v>0){LedMap.setN(+v);ledN.textContent='LEDs: '+LedMap.n()}});
 // ⏻ Off: the blanket goes dark and waits. The next words (reading, a demo, the Showcase or typing) light it up again with a fresh scene.
@@ -2346,7 +2366,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=74;let busy=0;
+(function(){const V=75;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
