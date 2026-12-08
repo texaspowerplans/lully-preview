@@ -151,7 +151,7 @@ function at(t){
   const act=CUES.filter(e=>t>=e.t&&t<e.t+e.d),endFade=cl((END+1.5-t)/1.5);
   return (x,y,i)=>{const L={x:x*W,y:y*H,i};let c=bg(s.id,L,t);if(xf<1)c=mix(bg(prev.id,L,t),c,xf);
     for(const e of act)c=apply(e,c,L,t);return [Math.max(0,c[0]*endFade),Math.max(0,c[1]*endFade),Math.max(0,c[2]*endFade)]}}
-const show={id:'race-day',ver:1,title:'Race Day (test show)',dur:END,slot:14,at,cues:CUES,scenes:SCENES};
+const show={id:'race-day',ver:1,title:'Race Day: original (one spot at a time)',dur:END,slot:14,at,cues:CUES,scenes:SCENES};
 if(typeof window!=='undefined'){window.LullyAudioShows=window.LullyAudioShows||[];window.LullyAudioShows.push(show)}
 if(typeof module!=='undefined')module.exports=show;
 })();
