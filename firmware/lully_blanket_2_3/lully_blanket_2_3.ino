@@ -55,7 +55,7 @@
 #define LED_TYPE       WS2812B     // BTF 12V pebble strings use WS2812B
 #define COLOR_ORDER    RGB         // these 12V pebbles take red, green, blue in that order
 #define LED_WATTS      0.36f       // power of ONE LED at full white (BTF 12V pebbles: 36 W per 100 = 0.36 W; 5V strip LEDs: about 0.3 W)
-#define POWER_BUDGET_W 20.0f       // most watts the LEDs may use: your 12V adapter's amps x 12, minus a little. 12V 2A: 20. 12V 3A: 30. 12V 5A: 50
+#define POWER_BUDGET_W 27.0f       // most watts the LEDs may use: your 12V adapter's amps x 12, minus a little. Your Innov 12V 2.5A adapter: 27. 12V 2A: 20. 12V 3A: 30. 12V 5A: 50
 // -----------------------------------
 #define FW_VERSION "2.3"
 
