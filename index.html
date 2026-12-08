@@ -59,7 +59,7 @@ body.calibrating #calib{display:block}#calib .row{margin-top:6px}#calib b{color:
 </head>
 <body>
 <div class="top">
-  <div><small>Lully app v75 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
+  <div><small>Lully app v76 · 50 × 60 in</small><button id="ownerbtn" class="ghost" style="display:block;margin:4px 0 2px;padding:5px 10px;font-size:13px;border-radius:999px">This device: driving the blanket</button><button id="remotebtn" class="ghost" style="display:block;margin:2px 0 4px;padding:5px 10px;font-size:13px;border-radius:999px">▶ Showcase on blanket + narrator on computer</button><div id="scene">Ready</div><div id="layers"></div></div>
   <div id="hit"></div>
 </div>
 <div id="stage"><canvas id="cv"></canvas><div id="fullhint"></div></div>
@@ -1082,12 +1082,12 @@ mbBtn.addEventListener('click',()=>{mbI=(mbI+1)%MB.length;masterB=MB[mbI];try{lo
 // USB power limit (firmware 2.3): imitates a 195-LED blanket on a 5V USB charger. The board dims the whole picture evenly
 // whenever it would draw more than the charger gives. Sent as a share of "every LED at full white", so it means the same
 // on a short test string as on the full blanket.
-const USB_A=[0,1,2,2.4,2.5,3],USB_MA=[8,20,40,60],USB_N=195,USB_CTRL=150;let usbI=0,usbMaI=0;
+const USB_A=[0,1,2,2.4,2.5,3],USB_MA=[30,15,20,40,60],USB_N=195,USB_CTRL=150;let usbI=0,usbMaI=0;
 try{const u=JSON.parse(localStorage.getItem('lullyUSB')||'{}');usbI=Math.min(USB_A.length-1,u.a|0);usbMaI=Math.min(USB_MA.length-1,u.m|0)}catch(e){}
 function usbShare(){const a=USB_A[usbI];if(!a)return 0;return Math.max(.01,Math.min(1,(a*1000-USB_CTRL)/(USB_N*USB_MA[usbMaI])))}
 function usbLab(){const a=USB_A[usbI],ma=USB_MA[usbMaI],sh=usbShare(),need=(USB_N*ma+USB_CTRL)/1000;
   document.getElementById('usblim').textContent='USB limit: '+(a?'5V '+a+' A':'off');
-  document.getElementById('usbma').textContent='LED draw: '+ma+' mA'+(ma===8?' (your pebbles)':'');
+  document.getElementById('usbma').textContent='LED draw: '+ma+' mA'+(ma===30?' (your pebbles)':'');
   const fw=(typeof Blanket!=='undefined'&&Blanket.on()&&Blanket.version()<2.3)?' Needs blanket firmware 2.3 (lully_blanket_2_3.ino).':'';
   document.getElementById('usbnote').textContent=(!a?'Off: the blanket uses its own supply limit only. Pick a USB limit to see how a 195-LED blanket would look on a 5V charger.':
     sh>=1?'Never dims: 195 LEDs at '+ma+' mA each need at most '+need.toFixed(1)+' A at full white, under the '+a+' A limit.':
@@ -2366,7 +2366,7 @@ window.Glimmer=Glimmer;
 </script>
 <script>
 // self-update: GitHub Pages and home-screen apps cache the page, so check for a newer version on open and when the app comes back to the front
-(function(){const V=75;let busy=0;
+(function(){const V=76;let busy=0;
  function check(){if(busy)return;busy=1;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j&&j.v>V){location.replace(location.pathname+'?v='+j.v+location.hash)}}).catch(()=>{}).finally(()=>{busy=0})}
  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('pageshow',e=>{if(e.persisted)check()});
 })();
